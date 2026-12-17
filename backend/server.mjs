@@ -64,5 +64,23 @@ export function server(secret, request = fetch, now = Date.now, member = members
     } catch { if (!res.headersSent) send(502,{error:'network'}); }
   });
 }
-if (import.meta.url === pathToFileURL(process.argv[1]).href)
-  server(process.env.WECHAT_APP_SECRET?.trim(),fetch,Date.now,members(await connect())).listen(Number(process.env.PORT || 10000),'0.0.0.0');
+async function inspect(db){
+ const {operator}=await import('./ops.mjs');
+ const {loadSnapshot}=await import('./snapshot.mjs');
+ const snapshot=loadSnapshot(process.env.MEMBER_READONLY_SNAPSHOT);
+ const [row]=await db("SELECT number,shop,following,checked,checked>now()-interval '24 hours' AS fresh,prefs FROM test_members LEFT JOIN test_marketing USING(wx) WHERE number=$1",[process.env.TEST_OPERATOR_NUMBER]);
+ if(!operator(row,snapshot))throw Error();
+ const out={follow:row.following||'unchecked',fresh:row.fresh,news:row.prefs?.news===true};
+ if(row.following==='yes'&&row.fresh){
+  const {product,audience}=await import('./marketing.mjs');
+  const {readFileSync}=await import('node:fs');
+  const items=JSON.parse(readFileSync(new URL('./catalog.json',import.meta.url))).items;
+  out.matches=items.filter(p=>p.name==='Raspberry Candy').map(p=>[p.type,audience([row],product(p),'new').eligible]);
+ }
+ console.info('rc_review',JSON.stringify(out));
+}
+if (import.meta.url === pathToFileURL(process.argv[1]).href){
+ const db=await connect();
+ if(db)await inspect(db).catch(()=>console.info('rc_review unavailable'));
+  server(process.env.WECHAT_APP_SECRET?.trim(),fetch,Date.now,members(db)).listen(Number(process.env.PORT || 10000),'0.0.0.0');
+}
