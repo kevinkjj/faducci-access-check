@@ -1,4 +1,4 @@
-import {paymentTable,prepare,resolvePayment} from './mock-pay.mjs';
+import {paymentTable,prepare,resolvePayment,reference,lookup} from './mock-pay.mjs';
 import {coupons,offersFor,price} from './coupons.mjs';
 import {account,historyFor} from './rewards.mjs';
 import {addressBook,editBook,delivery} from './shipping.mjs';
@@ -86,6 +86,7 @@ export async function commerce(db,wx,path,data,send,inventory=catalog){
       WHERE wx=$1 AND id=$2 AND NOT (receipt ? 'refunded') AND EXISTS (SELECT 1 FROM changed) RETURNING id`,[wx,data.id,randomUUID()]);
     return rows.length?send(200,{refunded:true}):send(409,{error:'stale'});
   }
+  if(path==='payment-status')return lookup(db,wx,data,send);
   let payment;
   if(path==='mock-pay'){
     payment=await resolvePayment(db,wx,data);
@@ -137,7 +138,7 @@ export async function commerce(db,wx,path,data,send,inventory=catalog){
   const receipt=options.find(o=>o.delivery.method===data.method);
   if(!receipt||!isDeepStrictEqual(receipt,data.quote))return send(409,{error:'stale'});
   if(path==='prepare')return prepare(db,wx,data,receipt,send);
-  receipt.payment={channel:'wechat-simulation',currency:'AUD',amount:receipt.total,reference:'WX-SIM-'+payment.token.slice(0,13).toUpperCase()};
+  receipt.payment={channel:'wechat-simulation',currency:'AUD',amount:receipt.total,reference:reference(payment.token)};
   const id='SIM-'+randomUUID().slice(0,13).toUpperCase();
   // A concurrent checkout or edit can consume this cart revision only once.
   const rows=await db(`WITH valid AS (

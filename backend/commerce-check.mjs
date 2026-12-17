@@ -71,12 +71,18 @@ export async function shoppingCheck(db){
  first.price--;
  const current=await start();
  await finish(changed,'success',409);
+ const query=(user=wx)=>call('payment-status',{reference:current.reference},200,user);
+ assert.equal((await query()).status,'pending');
  const firstOrder=await finish(current);
+ assert.equal((await query()).id,firstOrder.id);
+ assert.equal((await query()).status,'paid');
+ assert.equal((await query(other)).status,'unconfirmed');
  await finish(current,'success',409);
  assert.equal(firstOrder.receipt.payment.amount,2395);
  assert.equal((await call('orders')).orders.length,1);
  assert.equal((await call('orders')).coupons[0].reason,'已使用');
  await call('refund',{id:firstOrder.id});
+ assert.equal((await query()).status,'refunded');
  assert.equal((await call('orders')).coupons[0].reason,'');
  single.rev=(await call('change',{rev:(await call('bag')).rev,id:first.key,qty:1})).rev;
  const old=shipping(single.rev);

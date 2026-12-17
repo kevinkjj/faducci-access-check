@@ -14,7 +14,17 @@ export async function prepare(db,wx,data,receipt,send){
    VALUES ($1,$2,$3::text::jsonb,clock_timestamp()+interval '15 minutes')
    ON CONFLICT(wx) DO UPDATE SET token=excluded.token,request=excluded.request,expires=excluded.expires
    RETURNING expires`,[wx,token,JSON.stringify(request)]);
- return send(200,{token,expires:intent.expires,amount:receipt.total,currency:'AUD'});
+ return send(200,{token,reference:reference(token),expires:intent.expires,amount:receipt.total,currency:'AUD'});
+}
+export const reference=token=>'WX-SIM-'+token.slice(0,23).toUpperCase();
+export async function lookup(db,wx,input,send){
+ const ref=input?.reference;
+ if(typeof ref!=='string'||!/^WX-SIM-[A-F0-9-]{23}$/.test(ref))return send(400,{error:'format'});
+ const [row]=await db(`SELECT id,receipt FROM test_mock_orders
+   WHERE wx=$1 AND receipt->'payment'->>'reference'=$2`,[wx,ref]);
+ if(row)return send(200,{status:row.receipt.refunded?'refunded':'paid',id:row.id,amount:row.receipt.payment.amount});
+ const [intent]=await db('SELECT token FROM test_wx_cashier WHERE wx=$1 AND expires>clock_timestamp()',[wx]);
+ return send(200,{status:intent&&reference(intent.token)===ref?'pending':'unconfirmed'});
 }
 export async function resolvePayment(db,wx,input){
  const {token,outcome}=input||{};

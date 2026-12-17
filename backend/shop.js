@@ -122,6 +122,31 @@ function cart(review=false){
   openCashier(q)
  }
 }
+const pendingKey=()=> 'wx-sim:'+state.number
+function rememberPayment(ref){
+ try{if(ref)localStorage.setItem(pendingKey(),ref);else localStorage.removeItem(pendingKey())}catch{}
+}
+function interrupted(ref){
+ show('模拟支付结果待确认','<p>请先查询这笔模拟支付，避免重复提交。查询不会发起扣款。</p><button class="primary" id="lookup">查询模拟支付结果</button><a href="/member/" class="link">查看我的模拟订单 →</a>')
+ $('#lookup').onclick=()=>run(()=>lookupPayment(ref))
+}
+async function lookupPayment(ref){
+ let result
+ try{result=await api('payment-status',{reference:ref})}
+ catch(e){if(e.error==='session')throw e;interrupted(ref);return}
+ const found=['paid','refunded'].includes(result.status)
+ if(found){
+  const fresh=await api('bag')
+  items=fresh.items;update(fresh);list()
+  rememberPayment(null)
+ }
+ const title={paid:'已查到模拟支付成功',refunded:'已查到模拟退款',pending:'模拟支付尚未完成',unconfirmed:'未查到已支付订单'}[result.status]
+ show(title,(found?'<div class="counter"><strong>模拟订单金额</strong><b>'+money(result.amount)+'</b><p>'+result.id+'</p></div><p>查询未重复下单，未实际扣款。</p>':'<p>暂未确认支付成功，请再次查询或查看订单记录。</p><button class="primary" id="lookup">再次查询</button><button class="link" id="dismiss">返回购物袋</button>')+'<a href="/member/" class="link">查看我的模拟订单 →</a>')
+ if(!found){
+  $('#lookup').onclick=()=>run(()=>lookupPayment(ref))
+  $('#dismiss').onclick=()=>{rememberPayment(null);location.replace('shop.html#bag');location.reload()}
+ }
+}
 function openCashier(q){
  run(async()=>{
   const intent=await api('prepare',{...orderData(),method:q.delivery.method,used:q.reward.used,coupon:q.coupon?.code||'',quote:q})
@@ -134,11 +159,20 @@ function openCashier(q){
    ${q.reward.used?'<div class="line">积分抵扣<b>−'+money(q.reward.discount)+'</b></div>':''}
    <p class="hint">支付请求 15 分钟内有效。请选择要测试的结果，无需输入密码。</p>
    <button class="primary" data-result="success">${intent.amount?'模拟支付成功':'确认零元模拟订单'}</button>
-   <div class="line"><button class="link" data-result="fail">模拟支付失败</button><button class="link" data-result="cancel">取消模拟支付</button></div>`)
+   <button class="link" data-result="lost">模拟支付成功后断网，测试查单</button><div class="line"><button class="link" data-result="fail">模拟支付失败</button><button class="link" data-result="cancel">取消模拟支付</button></div>`)
   panel.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>run(async()=>{
-   const outcome=b.dataset.result
+   const lost=b.dataset.result==='lost'
+   const outcome=lost?'success':b.dataset.result
    panel.querySelectorAll('button').forEach(btn=>btn.disabled=true)
-   const out=await api('mock-pay',{token:intent.token,outcome})
+   let out
+   if(outcome==='success')rememberPayment(intent.reference)
+   try{out=await api('mock-pay',{token:intent.token,outcome})}
+   catch(e){
+    if(outcome==='success'&&(!e.error||e.error==='expired'))return interrupted(intent.reference)
+    rememberPayment(null);throw e
+   }
+   if(lost)return interrupted(intent.reference)
+   rememberPayment(null)
    if(outcome!=='success'){
     show(outcome==='cancel'?'已取消模拟支付':'模拟支付失败','<p>未扣款，未生成订单。购物袋已保留，积分和优惠券未使用。</p><button class="primary" id="again">重新模拟支付</button><button class="link" id="review">返回核对订单</button>')
     $('#again').onclick=()=>openCashier(q)
@@ -242,6 +276,9 @@ run(async()=>{
  items=out.items;update(out);list()
  $('#status').textContent='会员 '+out.number+' · '+(out.source==='refresh'?'价格和库存更新于 ':'使用商品快照 ')+new Date(out.updated).toLocaleString('zh-CN')+' · 仅模拟下单'
  $('#bag').disabled=false
+ let ref
+ try{ref=localStorage.getItem(pendingKey())}catch{}
+ if(ref&&/^WX-SIM-[A-F0-9-]{23}$/.test(ref))return lookupPayment(ref)
  if(location.hash==='#bag')cart()
  if(location.hash==='#addresses')await loadBook(false)
 })

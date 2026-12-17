@@ -24,7 +24,7 @@ export async function connect(){
       });
     }catch(e){
       if(e!==rollback)throw e;
-      console.info('payment_check_passed_rollback',...info);
+      console.info('lookup_check_passed_rollback',...info);
     }
   };
   return db;
@@ -95,7 +95,7 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
       const [session]=await db('SELECT wx FROM test_sessions WHERE token=$1 AND expires>now()',[sid]);
       if(!session)return send(401,{error:'session'});
       const {wx}=session;
-      const op=req.url.match(/^\/member\/(bag|change|prepare|mock-pay|orders|addresses|shipping|refund)$/);
+      const op=req.url.match(/^\/member\/(bag|change|prepare|mock-pay|payment-status|orders|addresses|shipping|refund)$/);
       if(op){
         let body='';
         for await(const chunk of req){if(body.length+chunk.length>8192)return send(413,{error:'size'});body+=chunk}
