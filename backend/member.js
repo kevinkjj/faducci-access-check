@@ -118,6 +118,8 @@ async function showOrders(member){
       line('p',new Date(created).toLocaleString('zh-CN')+' · 模拟完成');
       for(const v of receipt.lines)line('div',v.name+' · '+v.type+' '+v.size+' × '+v.qty+'　'+money(v.qty*v.price));
       line('p','小计 '+money(receipt.subtotal)+' · 运费 '+money(receipt.fee));
+      const d=receipt.delivery;
+      if(d)line('p',d.label+' · '+d.weight+' g · '+d.destination);
       target.append(box);
     }
   }catch{if(version===orderView)target.textContent='读取失败，请刷新重试。'}

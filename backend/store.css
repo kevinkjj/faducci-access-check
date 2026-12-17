@@ -5,3 +5,10 @@ body:has(dialog[open]){overflow:hidden}dialog{background:#fbf9f4;color:inherit;p
 .member{white-space:nowrap;color:#174433;font-weight:600}@media(max-width:700px){header{gap:8px}header img{width:min(43vw,166px)}.member{margin-left:auto;font-size:14px}#bag{flex-shrink:0;gap:4px}#bag span{display:none}}
 
 .notice a,.empty a{color:#174433;text-decoration:underline;font-weight:700}.line.row>div{flex:1}.primary:disabled{opacity:.5}.qty{flex-wrap:wrap}.empty{text-align:center}.empty a{display:block;padding:14px}.notes{overflow-wrap:anywhere}
+
+.dest,.route{display:block;background:#fffefa;border:1px solid #d9d6c9;border-radius:14px;padding:16px;margin:12px 0;width:100%;text-align:left;overflow-wrap:anywhere;color:#193d32;line-height:1.65}
+.dest small{display:block;color:#8e4427;font-weight:700;margin-bottom:6px}.tools{display:flex;gap:20px;border-top:1px solid #ebe7dd;margin-top:12px}.tools button{padding:10px 0;color:#174433}.tools button:last-child{margin-left:auto;color:#943c26}
+.route strong{display:block;margin-top:8px}.route span:not(.line),.hint{color:#615e53;font-size:14px;font-weight:400}.route:hover,.route:focus{border-color:#174433;background:#f4f7ee}
+#addressForm label{display:block;font-size:14px;font-weight:600;margin:12px 0}#addressForm input:not([type=checkbox]),#addressForm select{display:block;width:100%;margin-top:5px;background:white;border:1px solid #b5bfb3;border-radius:9px;padding:10px 12px;font:16px system-ui;color:#173829;height:46px}
+#addressForm .check{display:flex;align-items:center;gap:10px}#warning{color:#97381f}#panel .primary{background:#174433}
+@media(max-width:480px){dialog{padding:0 16px 18px;width:96vw}.dest,.route{padding:13px}.tools{gap:14px}}

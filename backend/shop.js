@@ -55,6 +55,11 @@ function failure(e){
    show('会员商城','<div class="empty">请先登录并注册测试会员，再从会员中心进入商城。<a href="/member/">前往会员中心 →</a></div>')
    return
  }
+ if(e.error==='address'||e.error==='invalid'){
+   show('请核对收货地址','<p>地址已更新或格式不正确，请重新选择。</p><button class="primary" id="retry">重新读取地址</button>')
+   $('#retry').onclick=()=>openBook(checking)
+   return
+ }
  const msg=e.error==='stock'?'库存发生变化，请重新确认数量。':e.error==='stale'?'购物袋或价格已更新，请重新核对。':'请求未确认，请先查看模拟订单，避免重复下单。'
  show('请重新核对','<p>'+msg+'</p><button id="reload" class="primary">刷新购物袋</button><a href="/member/" class="link">查看模拟订单</a>')
 
@@ -77,21 +82,104 @@ function cart(review=false){
   if(!v)return '<button data-id="'+id+'" data-d="-99">移除已下架商品</button>'
   return `<div class="line row"><img src="https://faducci-cn-preview.onrender.com/images/${p.i}.webp" alt=""><div><strong>${p.name}</strong><p>${p.type} · ${v.size} × ${n}</p><b>${money(n*v.price)}</b>${review?'':`<div class="qty"><button data-id="${id}" data-d="-1" aria-label="减少数量">−</button>${n}<button data-id="${id}" data-d="1" aria-label="增加数量" ${n>=v.stock?'disabled':''}>+</button><button class="link" data-id="${id}" data-d="-99">移除</button></div>${n>v.stock?'库存不足，请调整或移除':''}`}</div></div>`
  }).join('')
- const q=state.quote
- const totals=q&&rows?`<div class="line">商品小计<b>${money(q.subtotal)}</b></div><div class="line">澳洲境内模拟配送<b>${q.fee?money(q.fee):'免运费'}</b></div><div class="line sum">合计<b>${money(q.total)}</b></div><button class="primary" id="next">${review?'确认提交模拟订单':'模拟结账'}</button>`:''
- show(review?'核对模拟订单':'会员购物袋','<p>已关联 '+state.number+' · 不扣款、不发货</p>'+(rows||'<p class="empty">购物袋还是空的</p>')+totals+'<button class="link" id="continue">'+(review?'返回购物袋':'继续选购')+'</button>')
+ const q=review?chosen:state.quote
+ const totals=q&&rows?`<div class="line">商品小计<b>${money(q.subtotal)}</b></div>${review?`<div class="line">${q.delivery.label} · ${q.delivery.weight} g<b>${q.fee?money(q.fee):'免运费'}</b></div><div class="line sum">合计<b>${money(q.total)}</b></div>`:'<p>选择收货地址后计算模拟运费</p>'}<button class="primary" id="next">${review?'确认提交模拟订单':'模拟结账'}</button>`:''
+ show(review?'③ 核对模拟订单':'会员购物袋','<p>已关联 '+state.number+' · 不扣款、不发货</p>'+(review?'<div class="dest">'+summary(selected)+'</div>':'')+(rows||'<p class="empty">购物袋还是空的</p>')+totals+'<button class="link" id="continue">'+(review?'返回配送方式':'继续选购')+'</button>')
  panel.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>change(b.dataset.id,Math.max(0,basket[b.dataset.id]+Number(b.dataset.d))))
- $('#continue').onclick=()=>{if(review)return cart();dlg.close();$('#beans').scrollIntoView()}
+ $('#continue').onclick=()=>{if(review)return shipping();dlg.close();$('#beans').scrollIntoView()}
  if(totals)$('#next').onclick=()=>{
-  if(!review)return cart(true)
+  if(!review)return openBook(true)
   run(async()=>{
    $('#next').disabled=true
-   const out=await api('checkout',{rev:state.rev,quote:q})
+   const out=await api('checkout',{...orderData(),method:q.delivery.method,quote:q})
    update(out)
-   show('模拟下单成功','<p>'+out.id+'</p><p>合计 '+money(out.receipt.total)+' · 未扣款，不发货。</p><a href="/member/" class="link">查看我的模拟订单 →</a>')
+   show('模拟下单成功','<p>'+out.id+'</p><p>'+q.delivery.label+' · 合计 '+money(out.receipt.total)+' · 未扣款，不发货。</p><a href="/member/" class="link">查看我的模拟订单 →</a>')
   })
  }
 }
+let book,checking,selected,chosen
+const countries={AU:'澳大利亚',CN:'中国内地'}
+const summary=a=>'<strong>'+escapeText(a.name)+'　•••• '+a.phone.slice(-4)+'</strong><br>'+escapeText([countries[a.country],a.region,a.city,a.district,a.street,a.zip].filter(Boolean).join(' '))
+function openBook(checkout){
+ run(async()=>{await loadBook(checkout)})
+}
+async function loadBook(checkout){
+ checking=checkout
+ book=await api('addresses',{action:'list'})
+ addresses()
+}
+function addresses(){
+ show(checking?'① 选择收货地址':'我的收货地址',
+ '<p class="hint">仅保存在测试账户中，请使用虚构资料。列表第一项为默认地址。</p>'+
+ book.entries.map((a,i)=>`<section class="dest">${!i?'<small>默认地址</small>':''}${summary(a)}
+ <div class="tools"><button data-edit="${i}">编辑</button>${i?'<button data-default="'+i+'">设为默认</button>':''}<button data-delete="${i}">删除</button></div>
+ ${checking?'<button class="primary" data-use="'+i+'">配送至此 →</button>':''}</section>`).join('')+
+ (book.entries.length<10?'<button id="newAddress" class="primary">＋ 新增收货地址</button>':'<p>最多保存 10 个地址</p>')+
+ '<button class="link" id="backBook">'+(checking?'返回购物袋':'返回会员中心')+'</button>')
+ $('#backBook').onclick=()=>checking?cart():location.assign('/member/')
+ if($('#newAddress'))$('#newAddress').onclick=()=>form()
+ panel.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{selected=book.entries[b.dataset.use];shipping()})
+ panel.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>form(book.entries[b.dataset.edit]))
+ panel.querySelectorAll('[data-default]').forEach(b=>b.onclick=()=>modify('default',book.entries[b.dataset.default].id))
+ panel.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{
+  const a=book.entries[b.dataset.delete]
+  show('删除此地址？','<div class="dest">'+summary(a)+'</div><p>删除后无法恢复，已有模拟订单的配送摘要会保留。</p><button class="primary" id="removeAddr">确认删除</button><button class="link" id="cancel">取消</button>')
+  $('#cancel').onclick=addresses
+  $('#removeAddr').onclick=()=>modify('delete',a.id)
+ })
+}
+function modify(action,id,value,primary){
+ run(async()=>{
+  book=await api('addresses',{action,id,value,primary,rev:book.rev})
+  addresses()
+ })
+}
+function form(a={}){
+ const field=(key,label,max,placeholder='',type='text')=>`<label>${label}<input name="${key}" required type="${type}" maxlength="${max}" placeholder="${placeholder}"></label>`
+ show(a.id?'编辑收货地址':'新增收货地址',`<form id="addressForm" autocomplete="off">
+ <p class="hint">模拟配送，不会寄出包裹。请使用虚构的姓名、电话和地址。</p>
+ <label>国家或地区<select name="country"><option value="AU">澳大利亚</option><option value="CN">中国内地</option></select></label>
+ ${field('name','收货人',50)}<div id="localFields"></div>
+ <label class="check"><input type="checkbox" name="primary">设为默认地址</label>
+ <p role="alert" id="warning"></p><button class="primary">保存地址</button><button type="button" id="cancel" class="link">取消</button></form>`)
+ const f=$('#addressForm'),el=f.elements
+ el.country.value=a.country||'AU'
+ el.namedItem('name').value=a.name||''
+ el.primary.checked=!book.entries.length||a.id===book.entries[0]?.id;el.primary.disabled=el.primary.checked
+ function local(){
+  const c=el.country.value,cn=c==='CN'
+  $('#localFields').innerHTML=field('phone',cn?'手机号':'联系电话',24,cn?'11 位内地手机号':'04xx xxx xxx 或 +61','tel')+
+   '<label>'+(cn?'省 / 自治区 / 直辖市':'州 / 领地')+'<select required name="region"><option value="">请选择</option>'+book.regions[c].map(s=>'<option>'+s+'</option>').join('')+'</select></label>'+
+   field('city',cn?'城市':'郊区 / 城镇（Suburb）',60)+(cn?field('district','区 / 县 / 街道',60):'')+
+   field('street','详细地址',140,cn?'街道、小区、楼栋及门牌号':'Unit、门牌号及街道')+field('zip','邮政编码',cn?6:4,cn?'6 位数字':'4 位数字')
+  el.zip.inputMode='numeric'
+  if(c===a.country)for(const k of ['phone','region','city','district','street','zip'])if(el[k])el[k].value=a[k]||''
+ }
+ local();el.country.onchange=local
+ $('#cancel').onclick=addresses
+ f.onsubmit=e=>{
+  e.preventDefault()
+  const v=Object.fromEntries(new FormData(f)),cn=v.country==='CN'
+  const warn=msg=>{$('#warning').textContent=msg}
+  if(Object.values(v).some(s=>!s.trim()))return warn('请填完整所有必填项。')
+  if(!(cn?/^(?:\+?86)?1[3-9]\d{9}$/:/^(?:\+?61|0)[23478]\d{8}$/).test(v.phone.replace(/[\s()-]/g,'')))return warn(cn?'请输入 11 位内地手机号，可带 +86。':'请输入以 02、03、04、07、08 或 +61 开头的澳洲号码。')
+  if(!(cn?/^\d{6}$/:/^\d{4}$/).test(v.zip))return warn(cn?'请输入 6 位邮编。':'请输入 4 位邮编。')
+  modify('save',a.id,v,el.primary.checked)
+ }
+}
+const orderData=()=>({rev:state.rev,address:selected.id,bookRev:book.rev})
+function shipping(){
+ run(async()=>{
+  const {options}=await api('shipping',orderData())
+  show('② 选择配送方式','<div class="dest">'+summary(selected)+'</div><p>净重 '+options[0].delivery.weight+' g · 模拟运费（澳元）</p>'+
+   options.map((q,i)=>`<button class="route" data-route="${i}"><span class="line">${q.delivery.label}<b>${q.fee?money(q.fee):'免运费'}</b></span><span>${q.delivery.rule}</span><strong>合计 ${money(q.total)} →</strong></button>`).join('')+
+   '<p class="hint">仅用于测试，不收款、不发货。'+(selected.country==='CN'?'续重不足 500 g 按 500 g 计算。':'')+'</p><button id="backAddr" class="link">更换地址</button>')
+  $('#backAddr').onclick=addresses
+  panel.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{chosen=options[b.dataset.route];cart(true)})
+ })
+}
+
+
 $('#bag').onclick=()=>cart()
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 run(async()=>{
@@ -100,4 +188,5 @@ run(async()=>{
  $('#status').textContent='会员 '+out.number+' · '+(out.source==='refresh'?'价格和库存更新于 ':'使用商品快照 ')+new Date(out.updated).toLocaleString('zh-CN')+' · 仅模拟下单'
  $('#bag').disabled=false
  if(location.hash==='#bag')cart()
+ if(location.hash==='#addresses')await loadBook(false)
 })

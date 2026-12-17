@@ -11,3 +11,5 @@ dt,dd{padding:9px 0;border-top:1px solid #ece9df}dt{color:#5b695d}dd{margin:0;te
 #shopping article{border:1px solid #dddcd1;background:#fffdf8;padding:18px;border-radius:18px;margin-bottom:18px}
 #shopping h2{font-size:18px;margin:0}#shopping p{font-size:13px;color:#61685e;margin:6px 0 12px}
 #orders{font-size:14px;overflow-wrap:anywhere}#orders details{border-top:1px solid #e6dfd2;padding:12px 0}#orders summary{cursor:pointer;font-weight:650}
+
+.addressLink{display:block;text-align:center;padding:14px;color:#174433;font-weight:600}
