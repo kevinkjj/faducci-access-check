@@ -60,7 +60,7 @@ function failure(e){
    $('#retry').onclick=()=>openBook(checking)
    return
  }
- const msg=e.error==='stock'?'库存发生变化，请重新确认数量。':e.error==='stale'?'购物袋或价格已更新，请重新核对。':'请求未确认，请先查看模拟订单，避免重复下单。'
+ const msg=e.error==='stock'?'库存发生变化，请重新确认数量。':e.error==='stale'?'购物袋、积分或价格已更新，请重新核对。':'请求未确认，请先查看模拟订单，避免重复下单。'
  show('请重新核对','<p>'+msg+'</p><button id="reload" class="primary">刷新购物袋</button><a href="/member/" class="link">查看模拟订单</a>')
 
  $('#reload').onclick=()=>{history.replaceState(null,'','shop.html#bag');location.reload()}
@@ -76,6 +76,18 @@ function change(id,qty){
   cart()
  })
 }
+function redemption(r){
+ return '<div class="dest"><strong>测试积分 · '+r.level+' '+r.rate/10+' 倍</strong><p>可用 '+Math.max(0,r.balance)+' 分 · 每 100 分抵 A$5</p>'+
+ (r.max?'<div class="qty"><button aria-label="减少抵扣" id="minus" '+(!r.used?'disabled':'')+'>−</button>'+r.used+' 分<button aria-label="增加抵扣" id="plus" '+(r.used>=r.max?'disabled':'')+'>+</button><button class="link" id="maximum">全部可抵</button></div>':'')+
+ '<div class="line">积分抵扣<b>−'+money(r.discount)+'</b></div><div>本单预计获得 '+r.earned+' 分</div></div>'
+}
+function reprice(used){
+ run(async()=>{
+  const {options}=await api('shipping',{...orderData(),used})
+  chosen=options.find(o=>o.delivery.method===chosen.delivery.method)
+  cart(true)
+ })
+}
 function cart(review=false){
  const rows=Object.entries(basket).map(([id,n])=>{
   const p=items.find(p=>p.options.some(v=>v.key===id)),v=p?.options.find(o=>o.key===id)
@@ -83,17 +95,22 @@ function cart(review=false){
   return `<div class="line row"><img src="https://faducci-cn-preview.onrender.com/images/${p.i}.webp" alt=""><div><strong>${p.name}</strong><p>${p.type} · ${v.size} × ${n}</p><b>${money(n*v.price)}</b>${review?'':`<div class="qty"><button data-id="${id}" data-d="-1" aria-label="减少数量">−</button>${n}<button data-id="${id}" data-d="1" aria-label="增加数量" ${n>=v.stock?'disabled':''}>+</button><button class="link" data-id="${id}" data-d="-99">移除</button></div>${n>v.stock?'库存不足，请调整或移除':''}`}</div></div>`
  }).join('')
  const q=review?chosen:state.quote
- const totals=q&&rows?`<div class="line">商品小计<b>${money(q.subtotal)}</b></div>${review?`<div class="line">${q.delivery.label} · ${q.delivery.weight} g<b>${q.fee?money(q.fee):'免运费'}</b></div><div class="line sum">合计<b>${money(q.total)}</b></div>`:'<p>选择收货地址后计算模拟运费</p>'}<button class="primary" id="next">${review?'确认提交模拟订单':'模拟结账'}</button>`:''
+ const totals=q&&rows?`<div class="line">商品小计<b>${money(q.subtotal)}</b></div>${review?`<div class="line">${q.delivery.label} · ${q.delivery.weight} g<b>${q.fee?money(q.fee):'免运费'}</b></div>${redemption(q.reward)}<div class="line sum">合计<b>${money(q.total)}</b></div>`:'<p>选择收货地址后计算模拟运费</p>'}<button class="primary" id="next">${review?'确认提交模拟订单':'模拟结账'}</button>`:''
  show(review?'③ 核对模拟订单':'会员购物袋','<p>已关联 '+state.number+' · 不扣款、不发货</p>'+(review?'<div class="dest">'+summary(selected)+'</div>':'')+(rows||'<p class="empty">购物袋还是空的</p>')+totals+'<button class="link" id="continue">'+(review?'返回配送方式':'继续选购')+'</button>')
  panel.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>change(b.dataset.id,Math.max(0,basket[b.dataset.id]+Number(b.dataset.d))))
  $('#continue').onclick=()=>{if(review)return shipping();dlg.close();$('#beans').scrollIntoView()}
+ if(review&&q.reward.max){
+  $('#minus').onclick=()=>reprice(q.reward.used-100)
+  $('#plus').onclick=()=>reprice(q.reward.used+100)
+  $('#maximum').onclick=()=>reprice(q.reward.max)
+ }
  if(totals)$('#next').onclick=()=>{
   if(!review)return openBook(true)
   run(async()=>{
    $('#next').disabled=true
-   const out=await api('checkout',{...orderData(),method:q.delivery.method,quote:q})
+   const out=await api('checkout',{...orderData(),method:q.delivery.method,used:q.reward.used,quote:q})
    update(out)
-   show('模拟下单成功','<p>'+out.id+'</p><p>'+q.delivery.label+' · 合计 '+money(out.receipt.total)+' · 未扣款，不发货。</p><a href="/member/" class="link">查看我的模拟订单 →</a>')
+   show('模拟下单成功','<p>'+out.id+'</p><p>'+q.delivery.label+' · 合计 '+money(out.receipt.total)+' · 获得 '+out.receipt.reward.earned+' 测试积分 · 未扣款，不发货。</p><a href="/member/" class="link">查看我的模拟订单 →</a>')
   })
  }
 }

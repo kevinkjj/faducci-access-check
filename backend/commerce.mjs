@@ -1,3 +1,4 @@
+import {account,applyPoints,historyFor} from './rewards.mjs';
 import {addressBook,editBook,delivery} from './shipping.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {readFileSync} from 'node:fs';
@@ -67,8 +68,19 @@ export async function commerce(db,wx,path,data,send,inventory=catalog){
   if(!m)return send(403,{error:'register'});
   if(path==='addresses')return editBook(db,wx,data,send);
   if(path==='orders'){
-    const orders=await db('SELECT id,receipt,created FROM test_mock_orders WHERE wx=$1 ORDER BY created DESC LIMIT 30',[wx]);
-    return send(200,{orders});
+    const orders=await historyFor(db,wx);
+    return send(200,{orders:orders.slice(0,30),wallet:account(orders)});
+  }
+  if(path==='refund'){
+    if(typeof data?.id!=='string'||!/^SIM-[A-F0-9]{8}-[A-F0-9]{4}$/.test(data.id))return send(400,{error:'id'});
+    // Refund and checkout both change the cart revision, invalidating stale quotes.
+    const rows=await db(`WITH changed AS (
+      UPDATE test_bags SET rev=$3 WHERE wx=$1 AND EXISTS (
+        SELECT 1 FROM test_mock_orders WHERE wx=$1 AND id=$2 AND receipt ? 'reward' AND NOT (receipt ? 'refunded')
+      ) RETURNING wx
+    ) UPDATE test_mock_orders SET receipt=jsonb_set(receipt,'{refunded}',to_jsonb(clock_timestamp()))
+      WHERE wx=$1 AND id=$2 AND NOT (receipt ? 'refunded') AND EXISTS (SELECT 1 FROM changed) RETURNING id`,[wx,data.id,randomUUID()]);
+    return rows.length?send(200,{refunded:true}):send(409,{error:'stale'});
   }
   const {items,updated,source}=await inventory();
   async function load(){
@@ -100,7 +112,9 @@ export async function commerce(db,wx,path,data,send,inventory=catalog){
   const book=await addressBook(db,wx);
   const address=book.entries.find(a=>a.id===data.address);
   if(!address||data.bookRev!==book.rev)return send(409,{error:'address'});
-  const options=delivery(q,address);
+  const wallet=account(await historyFor(db,wx));
+  const options=delivery(q,address).map(option=>applyPoints(option,wallet,data.used));
+  if(options.some(x=>!x))return send(409,{error:'stale'});
   if(path==='shipping')return send(200,{options});
   const receipt=options.find(o=>o.delivery.method===data.method);
   if(!receipt||!isDeepStrictEqual(receipt,data.quote))return send(409,{error:'stale'});

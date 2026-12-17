@@ -17,3 +17,7 @@ dt,dd{padding:9px 0;border-top:1px solid #ece9df}dt{color:#5b695d}dd{margin:0;te
 #benefits{margin-bottom:18px;padding:16px 18px;border:1px solid #dadbce;border-radius:18px;background:#fffdf8}
 #benefits h2{margin:0;font-size:18px}.balances{display:grid;grid-template-columns:1fr 1fr;font-size:13px;color:#61685e;margin:16px 0}.balances div+div{border-left:1px solid #dddcd1;padding-left:16px}.balances b{display:block;font-size:17px;color:#174433;overflow-wrap:anywhere}
 #checked{margin:0;font-size:13px;color:#61685e}
+
+#wallet{padding:18px;background:#fffdf8;border:1px solid #dadbce;border-radius:18px;margin-bottom:16px}
+#wallet h2{margin:0;font-size:18px}#wallet .balances b{font-size:21px}#rank{background:#173f32;color:#ffe2ab}
+#wallet progress{width:100%;height:9px;accent-color:#996329;display:block}#wallet p,#activity{font-size:13px;color:#536354}#wallet details{border-top:1px solid #e4dfce;padding:10px 0;font-size:14px}#wallet summary{cursor:pointer;font-weight:650}#activity div{margin-top:10px;overflow-wrap:anywhere}#orders button{padding:10px;margin:4px 0;font-size:14px}#orders button+button{background:none;color:#174433}

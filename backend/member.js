@@ -104,7 +104,52 @@ action(async()=>{
   }
 });
 
+function renderWallet(w){
+  const panel=el('#wallet');
+  panel.hidden=!w;
+  el('#activity').replaceChildren();
+  if(!w)return;
+  const cash=n=>'A$'+(n/100).toFixed(2);
+  el('#rank').textContent=w.level.name+' · '+(w.level.rate/10)+' 倍';
+  el('#balance').textContent=Math.max(0,w.balance).toLocaleString('zh-CN');
+  el('#spend').textContent=cash(w.spend);
+  el('#progress').max=w.next?.threshold||1;
+  el('#progress').value=w.next?w.spend:1;
+  el('#upgrade').textContent=(w.next?'再消费 '+cash(w.next.threshold-w.spend)+' 升至'+w.next.name:'已达最高等级')+(w.balance<0?' · 待补回 '+(-w.balance)+' 分，后续积分优先冲抵':'');
+  el('#activity').textContent=w.history.length?'':'暂无积分记录';
+  for(const e of w.history){
+    const row=document.createElement('div'),label=document.createElement('b');
+    label.textContent=e.refund?'退款 · 扣回 '+e.earned+' 分，返还 '+e.used+' 分':'下单 · 获得 '+e.earned+' 分，抵扣 '+e.used+' 分';
+    row.append(label,document.createElement('br'),new Date(e.at).toLocaleString('zh-CN')+' · '+e.id);
+    el('#activity').append(row);
+  }
+}
+function refundControl(box,id,r,member){
+  const btn=document.createElement('button'),cancel=document.createElement('button'),hint=document.createElement('p');
+  btn.textContent='模拟全额退款';
+  cancel.textContent='取消';
+  cancel.hidden=true;
+  cancel.onclick=()=>{cancel.hidden=true;hint.textContent='';btn.textContent='模拟全额退款'};
+  btn.onclick=async()=>{
+    if(cancel.hidden){
+      hint.textContent='将扣回 '+r.earned+' 分，返还 '+r.used+' 分并重新计算等级。余额不足时由后续积分补回。仅影响测试记录。';
+      cancel.hidden=false;
+      btn.textContent='确认模拟退款';
+      return;
+    }
+    btn.disabled=cancel.disabled=true;
+    try{
+      await api('refund',{id});
+      message('模拟退款完成，测试积分和等级已更新。');
+      await showOrders(member);
+    }catch{
+      hint.textContent='请刷新查看退款状态，避免重复操作。';
+    }
+  };
+  box.append(hint,btn,cancel);
+}
 async function showOrders(member){
+  renderWallet(null);
   const version=++orderView;
   const target=el('#orders');
   el('#shopping').hidden=!member;
@@ -113,18 +158,25 @@ async function showOrders(member){
   target.textContent='正在读取模拟订单…';
   const money=n=>'A$'+(n/100).toFixed(2);
   try{
-    const {orders}=await api('orders');
+    const {orders,wallet}=await api('orders');
     if(version!==orderView)return;
+    renderWallet(wallet);
     target.textContent=orders.length?'':'暂时没有模拟订单';
     for(const {id,created,receipt} of orders){
       const box=document.createElement('details');
       const line=(tag,text)=>{const child=document.createElement(tag);child.textContent=text;box.append(child)};
-      line('summary',id+' · '+money(receipt.total));
+      line('summary',id+' · '+money(receipt.total)+(receipt.refunded?' · 已退款':''));
       line('p',new Date(created).toLocaleString('zh-CN')+' · 模拟完成');
       for(const v of receipt.lines)line('div',v.name+' · '+v.type+' '+v.size+' × '+v.qty+'　'+money(v.qty*v.price));
       line('p','小计 '+money(receipt.subtotal)+' · 运费 '+money(receipt.fee));
       const d=receipt.delivery;
       if(d)line('p',d.label+' · '+d.weight+' g · '+d.destination);
+      const r=receipt.reward;
+      if(r){
+        line('p',r.level+' · '+r.rate/10+' 倍 · 获得 '+r.earned+' 分 · 使用 '+r.used+' 分抵扣 '+money(r.discount));
+        if(receipt.refunded)line('p','模拟全额退款 · '+new Date(receipt.refunded).toLocaleString('zh-CN')+' · 已冲销积分');
+        else refundControl(box,id,r,member);
+      }else line('p','历史模拟订单，不参与积分。');
       target.append(box);
     }
   }catch{if(version===orderView)target.textContent='读取失败，请刷新重试。'}

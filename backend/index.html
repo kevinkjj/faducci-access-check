@@ -13,6 +13,15 @@
 <p>仅限获邀账户。输入专用绑定码，不要填写官网邮箱验证码。</p>
 <input id="code" required maxlength="36" autocomplete="off" spellcheck="false" placeholder="一次性绑定码">
 <button>确认绑定</button></form>
+<article id="wallet" hidden>
+<div class="title"><h2>测试积分</h2><span id="rank"></span></div>
+<div class="balances"><div>可用积分<b id="balance"></b></div><div>累计消费<b id="spend"></b></div></div>
+<progress id="progress" aria-label="等级进度"></progress><p id="upgrade"></p>
+<details><summary>积分明细 · 最近 30 条</summary><div id="activity"></div></details>
+<details><summary>积分与升级规则</summary>
+<p>每 A$1 获 1 分，每 100 分抵 A$5。按抵扣后商品金额和下单前等级计分，向下取整。运费不计分，不可抵扣。</p>
+<p>普通会员 1 倍 · 银卡 A$300 起 1.2 倍 · 金卡 A$800 起 1.5 倍 · 黑金 A$2,000 起 2 倍。</p>
+<p>仅新版模拟订单参与。全额退款退回抵扣积分并扣回奖励，按剩余消费重算等级。与官网及门店积分分开。</p></details></article>
 <article id="benefits" hidden>
 <div class="title"><h2>官网积分与等级</h2><span>只读</span></div>
 <div class="balances"><div>可用积分<b id="points"></b></div><div>会员等级<b id="tier"></b></div></div>

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {account,applyPoints} from './rewards.mjs';
 import {catalog,commerce} from './commerce.mjs';
 
 // Invoked only inside a transaction that is rolled back. No real member is queried.
@@ -68,5 +69,42 @@ export async function shoppingCheck(db){
  assert.equal(JSON.stringify(cnOrder.receipt).includes(cn.phone),false);
  assert.equal((await call('orders')).orders.length,2);
  assert.equal((await call('orders',{},200,other)).orders.length,0);
+ const wallet=async()=> (await call('orders')).wallet;
+ assert.equal((await wallet()).balance,152);
+ assert.equal((await call('orders',{},200,other)).wallet.balance,0);
+ const buy=async(rev,qty,used=0)=>{
+  const b=await call('change',{rev,id:first.key,qty});
+  const input={...shipping(b.rev),used};
+  const {options}=await call('shipping',input);
+  const pay={...input,method:'standard',quote:options[0]};
+  for(const invalid of [-100,50,100000,'100'])await call('checkout',{...pay,used:invalid},409);
+  const placed=await call('checkout',pay);
+  await call('checkout',pay,409);
+  return placed;
+ };
+ const redeemed=await buy(cnOrder.rev,4,100);
+ assert.equal(redeemed.receipt.total,7100);
+ assert.equal(redeemed.receipt.reward.earned,71);
+ assert.equal((await wallet()).balance,123);
+ const upgrade=await buy(redeemed.rev,5);
+ assert.equal((await wallet()).level.rate,12);
+ const silver=await buy(upgrade.rev,1);
+ assert.equal(silver.receipt.reward.earned,22);
+ assert.equal(silver.receipt.total,2895);
+ await call('refund',{id:upgrade.id},409,other);
+ await call('refund',{id:upgrade.id});
+ await call('refund',{id:upgrade.id},409);
+ assert.equal((await wallet()).level.rate,10);
+ await call('refund',{id:redeemed.id});
+ assert.equal((await wallet()).balance,174);
+ assert.equal((await wallet()).history.length,7);
+ for(const [net,rate] of [[29999,10],[30000,12],[79999,12],[80000,15],[199999,15],[200000,20]]){
+   const w=account([{receipt:{reward:{net,earned:500,used:0}}}]);
+   assert.equal(w.level.rate,rate);
+   assert.equal(applyPoints({subtotal:1000,fee:995},w).reward.earned,rate);
+   assert.equal(applyPoints({subtotal:1000,fee:995},w,200).total,995);
+   assert.equal(applyPoints({subtotal:1000,fee:995},w,300),null);
+ }
+ assert.equal(account([{receipt:{subtotal:25000}}]).spend,0);
  return [source.source,source.items.length,source.items.flatMap(p=>p.options).length,source.items.filter(p=>p.options.some(v=>v.ok)).length];
 }

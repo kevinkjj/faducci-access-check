@@ -24,7 +24,7 @@ export async function connect(){
       });
     }catch(e){
       if(e!==rollback)throw e;
-      console.info('delivery_check_passed_rollback',...info);
+      console.info('rewards_check_passed_rollback',...info);
     }
   };
   return db;
@@ -39,7 +39,7 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
       await db('CREATE TABLE IF NOT EXISTS test_members (wx TEXT PRIMARY KEY, number TEXT UNIQUE NOT NULL, joined TIMESTAMPTZ DEFAULT now(), shop TEXT UNIQUE, used TEXT UNIQUE, linked TIMESTAMPTZ)');
       await db('CREATE TABLE IF NOT EXISTS test_sessions (token TEXT PRIMARY KEY,wx TEXT NOT NULL, expires TIMESTAMPTZ NOT NULL)');
       await tables(db);
-      if(db.check&&(Number(process.env.MEMBER_QA_UNTIL)>Date.now()||Date.now()<Date.parse('2026-12-17T10:00:00Z')))
+      if(db.check&&Number(process.env.MEMBER_QA_UNTIL)>Date.now())
         db.check().catch(e=>console.error('shopping_check_failed',e.code||e.name));
       if(snapshot){
         const [row]=await db('SELECT number,shop,joined FROM test_members WHERE shop=$1 AND number=$2',[snapshot.shop,snapshot.number]);
@@ -95,7 +95,7 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
       const [session]=await db('SELECT wx FROM test_sessions WHERE token=$1 AND expires>now()',[sid]);
       if(!session)return send(401,{error:'session'});
       const {wx}=session;
-      const op=req.url.match(/^\/member\/(bag|change|checkout|orders|addresses|shipping)$/);
+      const op=req.url.match(/^\/member\/(bag|change|checkout|orders|addresses|shipping|refund)$/);
       if(op){
         let body='';
         for await(const chunk of req){if(body.length+chunk.length>8192)return send(413,{error:'size'});body+=chunk}
