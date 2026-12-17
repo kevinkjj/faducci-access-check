@@ -16,18 +16,21 @@ export async function connect(){
   const db=(text,params=[])=>sql.unsafe(text,params);
   db.check=async()=>{
     const {shoppingCheck}=await import('./commerce-check.mjs');
+    const {journey}=await import('./journey-check.mjs');
     const rollback=new Error('rollback');
     let info;
     try{
       await sql.begin(async tx=>{
-        // The self-test runs inside a forced rollback. Preserve any paused store campaigns.
-        await tx.unsafe('UPDATE test_ops_coupons SET enabled=true WHERE NOT enabled');
-        info=await shoppingCheck((text,params=[])=>tx.unsafe(text,params));
+        await tx.unsafe('CREATE TEMP TABLE test_run_marker(ok boolean) ON COMMIT DROP');
+        await tx.unsafe('SET LOCAL search_path TO pg_temp');
+        const testDb=(text,params=[])=>tx.unsafe(text,params);
+        const result=await journey(testDb);
+        info=[...result,...await shoppingCheck(testDb)];
         throw rollback;
       });
     }catch(e){
       if(e!==rollback)throw e;
-      console.info('ops_check_passed_rollback',...info);
+      console.info('journey_passed_rollback',...info);
     }
   };
   return db;
@@ -44,7 +47,7 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
       await tables(db);
       if(db.check&&Number(process.env.MEMBER_QA_UNTIL)>Date.now())
         db.check().catch(e=>console.error('shopping_check_failed',e.code||e.name));
-      if(snapshot){
+      if(snapshot&&db.check){
         const [row]=await db('SELECT number,shop,joined FROM test_members WHERE shop=$1 AND number=$2',[snapshot.shop,snapshot.number]);
         const profile=viewMember(row,snapshot)?.profile;
         console.info(operator(row,snapshot)?'ops_owner_match':'ops_owner_unavailable');
