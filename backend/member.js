@@ -132,7 +132,7 @@ function refundControl(box,id,r,member){
   cancel.onclick=()=>{cancel.hidden=true;hint.textContent='';btn.textContent='模拟全额退款'};
   btn.onclick=async()=>{
     if(cancel.hidden){
-      hint.textContent='将扣回 '+r.earned+' 分，返还 '+r.used+' 分并重新计算等级。余额不足时由后续积分补回。仅影响测试记录。';
+      hint.textContent='将扣回 '+r.earned+' 分，返还 '+r.used+' 分并重新计算等级和用券资格。余额不足时由后续积分补回。仅影响测试记录。';
       cancel.hidden=false;
       btn.textContent='确认模拟退款';
       return;
@@ -150,6 +150,7 @@ function refundControl(box,id,r,member){
 }
 async function showOrders(member){
   renderWallet(null);
+  el('#cards').replaceChildren();el('#vouchers').hidden=true;
   const version=++orderView;
   const target=el('#orders');
   el('#shopping').hidden=!member;
@@ -158,9 +159,18 @@ async function showOrders(member){
   target.textContent='正在读取模拟订单…';
   const money=n=>'A$'+(n/100).toFixed(2);
   try{
-    const {orders,wallet}=await api('orders');
+    const {orders,wallet,coupons}=await api('orders');
     if(version!==orderView)return;
     renderWallet(wallet);
+    for(const c of coupons){
+      const card=document.createElement('div');
+      const value=document.createElement('b'),desc=document.createElement('div'),title=document.createElement('strong'),state=document.createElement('em');
+      value.textContent=c.value;title.textContent=c.name;state.textContent=c.reason||'待使用';
+      desc.append(title,document.createElement('br'),c.rule);
+      card.className=c.reason?'ticket muted':'ticket';
+      card.append(value,desc,state);el('#cards').append(card);
+    }
+    el('#vouchers').hidden=false;
     target.textContent=orders.length?'':'暂时没有模拟订单';
     for(const {id,created,receipt} of orders){
       const box=document.createElement('details');
@@ -169,6 +179,7 @@ async function showOrders(member){
       line('p',new Date(created).toLocaleString('zh-CN')+' · 模拟完成');
       for(const v of receipt.lines)line('div',v.name+' · '+v.type+' '+v.size+' × '+v.qty+'　'+money(v.qty*v.price));
       line('p','小计 '+money(receipt.subtotal)+' · 运费 '+money(receipt.fee));
+      if(receipt.coupon)line('p',receipt.coupon.name+' · 已减 '+money(receipt.coupon.saving)+(receipt.refunded?' · 已重新核算资格':''));
       const d=receipt.delivery;
       if(d)line('p',d.label+' · '+d.weight+' g · '+d.destination);
       const r=receipt.reward;

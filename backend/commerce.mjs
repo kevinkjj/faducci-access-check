@@ -1,4 +1,5 @@
-import {account,applyPoints,historyFor} from './rewards.mjs';
+import {coupons,offersFor,price} from './coupons.mjs';
+import {account,historyFor} from './rewards.mjs';
 import {addressBook,editBook,delivery} from './shipping.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {readFileSync} from 'node:fs';
@@ -69,7 +70,8 @@ export async function commerce(db,wx,path,data,send,inventory=catalog){
   if(path==='addresses')return editBook(db,wx,data,send);
   if(path==='orders'){
     const orders=await historyFor(db,wx);
-    return send(200,{orders:orders.slice(0,30),wallet:account(orders)});
+    const wallet=account(orders);
+    return send(200,{orders:orders.slice(0,30),wallet,coupons:coupons(orders,wallet)});
   }
   if(path==='refund'){
     if(typeof data?.id!=='string'||!/^SIM-[A-F0-9]{8}-[A-F0-9]{4}$/.test(data.id))return send(400,{error:'id'});
@@ -112,10 +114,17 @@ export async function commerce(db,wx,path,data,send,inventory=catalog){
   const book=await addressBook(db,wx);
   const address=book.entries.find(a=>a.id===data.address);
   if(!address||data.bookRev!==book.rev)return send(409,{error:'address'});
-  const wallet=account(await historyFor(db,wx));
-  const options=delivery(q,address).map(option=>applyPoints(option,wallet,data.used));
+  const orders=await historyFor(db,wx);
+  const wallet=account(orders),cards=coupons(orders,wallet);
+  const offers={};
+  const options=delivery(q,address).filter(o=>data.method===undefined||data.method===o.delivery.method).map(option=>{
+    const choices=offersFor(cards,option);
+    offers[option.delivery.method]=choices;
+    return price(option,wallet,choices,data.coupon,data.used);
+  });
+  if(!options.length)return send(409,{error:'stale'});
   if(options.some(x=>!x))return send(409,{error:'stale'});
-  if(path==='shipping')return send(200,{options});
+  if(path==='shipping')return send(200,{options,offers});
   const receipt=options.find(o=>o.delivery.method===data.method);
   if(!receipt||!isDeepStrictEqual(receipt,data.quote))return send(409,{error:'stale'});
   const id='SIM-'+randomUUID().slice(0,13).toUpperCase();

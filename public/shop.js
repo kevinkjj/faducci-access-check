@@ -25,7 +25,7 @@ function list(){
  data.sort((a,b)=>sort?sort*(min(a)-min(b)):Number(available(b))-Number(available(a)))
  $('#total').textContent=data.length+' 款咖啡'
  $('#filters').innerHTML=['全部','奶咖豆','手冲豆','挂耳咖啡','全能烘焙'].map(t=>`<button aria-pressed="${category===t}">${t}</button>`).join('')
- $('#grid').innerHTML=data.map(p=>`<button class="card" data-id="${p.i}">${picture(p)}${brand(p)}<strong>${p.name}</strong><span class="notes">${p.notes}</span><span class="line"><b>${money(min(p))}${p.options.length>1?' 起':' · '+p.options[0].size}</b><span class="plus">${available(p)?'+':'›'}</span></span></button>`).join('')||'<div class="empty">没有符合条件的咖啡<br><button class="link" id="reset">清除筛选</button></div>'
+ $('#grid').innerHTML=data.map(p=>`<button class="card" data-id="${p.i}">${picture(p)}${brand(p)}<strong>${p.name}</strong><span class="notes">${p.notes}</span><span class="line"><b>${money(min(p))}${p.options.length>1?' 起':' · '+p.options[0].size}</b><span class="plus${available(p)?'':' more'}" aria-hidden="true">${available(p)?'+':'›'}</span></span></button>`).join('')||'<div class="empty">没有符合条件的咖啡<br><button class="link" id="reset">清除筛选</button></div>'
 }
 $('#filters').onclick=e=>{if(e.target.matches('button')){category=e.target.textContent;list()}}
 $('#q').oninput=$('#available').onchange=$('#sort').onchange=list

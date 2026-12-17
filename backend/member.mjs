@@ -24,7 +24,7 @@ export async function connect(){
       });
     }catch(e){
       if(e!==rollback)throw e;
-      console.info('rewards_check_passed_rollback',...info);
+      console.info('coupon_check_passed_rollback',...info);
     }
   };
   return db;

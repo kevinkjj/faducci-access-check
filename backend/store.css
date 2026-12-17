@@ -12,3 +12,11 @@ body:has(dialog[open]){overflow:hidden}dialog{background:#fbf9f4;color:inherit;p
 #addressForm label{display:block;font-size:14px;font-weight:600;margin:12px 0}#addressForm input:not([type=checkbox]),#addressForm select{display:block;width:100%;margin-top:5px;background:white;border:1px solid #b5bfb3;border-radius:9px;padding:10px 12px;font:16px system-ui;color:#173829;height:46px}
 #addressForm .check{display:flex;align-items:center;gap:10px}#warning{color:#97381f}#panel .primary{background:#174433}
 @media(max-width:480px){dialog{padding:0 16px 18px;width:96vw}.dest,.route{padding:13px}.tools{gap:14px}}
+
+.card .plus{position:relative;flex:none;font-size:0;line-height:1}
+.card .plus::before,.card .plus::after{content:"";position:absolute;width:14px;height:2px;left:50%;top:50%;transform:translate(-50%,-50%);background:currentColor;border-radius:1px}
+.card .plus::after{transform:translate(-50%,-50%) rotate(90deg)}
+.card .plus.more::before{width:8px;height:8px;background:none;border-top:2px solid;border-right:2px solid;transform:translate(-65%,-50%) rotate(45deg)}
+.card .plus.more::after{display:none}
+
+.tickets p{font-size:13px;color:#566357}.offer{display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;width:100%;padding:10px;border:1px solid #c6d0c0;border-radius:10px;margin:7px 0;font-size:15px;background:#fff;color:#174433}.offer b{font-size:13px;white-space:nowrap}.offer span small{display:block;color:inherit;font-weight:400;font-size:12px;margin:2px 0}.offer[aria-pressed=true]{background:#184535;color:white}.offer:disabled{background:#f5f4ef;color:#65675d;opacity:1}

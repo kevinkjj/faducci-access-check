@@ -12,7 +12,7 @@ function list(){
  data.sort((a,b)=>sort?sort*(min(a)-min(b)):Number(available(b))-Number(available(a)))
  $('#total').textContent=data.length+' 款咖啡'
  $('#filters').innerHTML=['全部','奶咖豆','手冲豆','挂耳咖啡','全能烘焙'].map(t=>`<button aria-pressed="${category===t}">${t}</button>`).join('')
- $('#grid').innerHTML=data.map(p=>`<button class="card" data-id="${p.i}">${picture(p)}${brand(p)}<strong>${p.name}</strong><span class="notes">${p.notes}</span><span class="line"><b>${money(min(p))}${p.options.length>1?' 起':' · '+p.options[0].size}</b><span class="plus">${available(p)?'+':'›'}</span></span></button>`).join('')||'<div class="empty">没有符合条件的咖啡<br><button class="link" id="reset">清除筛选</button></div>'
+ $('#grid').innerHTML=data.map(p=>`<button class="card" data-id="${p.i}">${picture(p)}${brand(p)}<strong>${p.name}</strong><span class="notes">${p.notes}</span><span class="line"><b>${money(min(p))}${p.options.length>1?' 起':' · '+p.options[0].size}</b><span class="plus${available(p)?'':' more'}" aria-hidden="true">${available(p)?'+':'›'}</span></span></button>`).join('')||'<div class="empty">没有符合条件的咖啡<br><button class="link" id="reset">清除筛选</button></div>'
 }
 $('#filters').onclick=e=>{if(e.target.matches('button')){category=e.target.textContent;list()}}
 $('#q').oninput=$('#available').onchange=$('#sort').onchange=list
@@ -60,7 +60,7 @@ function failure(e){
    $('#retry').onclick=()=>openBook(checking)
    return
  }
- const msg=e.error==='stock'?'库存发生变化，请重新确认数量。':e.error==='stale'?'购物袋、积分或价格已更新，请重新核对。':'请求未确认，请先查看模拟订单，避免重复下单。'
+ const msg=e.error==='stock'?'库存发生变化，请重新确认数量。':e.error==='stale'?'购物袋、优惠券、积分或价格已更新，请重新核对。':'请求未确认，请先查看模拟订单，避免重复下单。'
  show('请重新核对','<p>'+msg+'</p><button id="reload" class="primary">刷新购物袋</button><a href="/member/" class="link">查看模拟订单</a>')
 
  $('#reload').onclick=()=>{history.replaceState(null,'','shop.html#bag');location.reload()}
@@ -81,11 +81,23 @@ function redemption(r){
  (r.max?'<div class="qty"><button aria-label="减少抵扣" id="minus" '+(!r.used?'disabled':'')+'>−</button>'+r.used+' 分<button aria-label="增加抵扣" id="plus" '+(r.used>=r.max?'disabled':'')+'>+</button><button class="link" id="maximum">全部可抵</button></div>':'')+
  '<div class="line">积分抵扣<b>−'+money(r.discount)+'</b></div><div>本单预计获得 '+r.earned+' 分</div></div>'
 }
-function reprice(used){
+let offers={}
+function couponPicker(q){
+ const code=q.coupon?.code||''
+ const choices=offers[q.delivery.method]
+ return '<div class="dest tickets"><strong>选择优惠券</strong><p>每单限一张，先用券再抵积分。换券后请重新选择积分。</p>'+
+ choices.map(c=>`<button class="offer" data-coupon="${c.code}" aria-pressed="${c.code===code}" ${c.reason?'disabled':''}><span>${c.name}<small>${c.rule}</small></span><b>${c.reason||(c.code===code?'✓ ':'')+'−'+money(c.saving)}</b></button>`).join('')+
+ (code?'<button class="link" data-coupon="">取消用券</button>':'')+'</div>'
+}
+function reprice(used,coupon=chosen.coupon?.code||''){
  run(async()=>{
-  const {options}=await api('shipping',{...orderData(),used})
-  chosen=options.find(o=>o.delivery.method===chosen.delivery.method)
+  const method=chosen.delivery.method
+  const response=await api('shipping',{...orderData(),used,coupon,method})
+  offers=response.offers
+  chosen=response.options[0]
   cart(true)
+  const focus=coupon?panel.querySelector('.offer[aria-pressed=true]'):panel.querySelector('.tickets')
+  focus?.scrollIntoView({block:'center'})
  })
 }
 function cart(review=false){
@@ -95,10 +107,11 @@ function cart(review=false){
   return `<div class="line row"><img src="https://faducci-cn-preview.onrender.com/images/${p.i}.webp" alt=""><div><strong>${p.name}</strong><p>${p.type} · ${v.size} × ${n}</p><b>${money(n*v.price)}</b>${review?'':`<div class="qty"><button data-id="${id}" data-d="-1" aria-label="减少数量">−</button>${n}<button data-id="${id}" data-d="1" aria-label="增加数量" ${n>=v.stock?'disabled':''}>+</button><button class="link" data-id="${id}" data-d="-99">移除</button></div>${n>v.stock?'库存不足，请调整或移除':''}`}</div></div>`
  }).join('')
  const q=review?chosen:state.quote
- const totals=q&&rows?`<div class="line">商品小计<b>${money(q.subtotal)}</b></div>${review?`<div class="line">${q.delivery.label} · ${q.delivery.weight} g<b>${q.fee?money(q.fee):'免运费'}</b></div>${redemption(q.reward)}<div class="line sum">合计<b>${money(q.total)}</b></div>`:'<p>选择收货地址后计算模拟运费</p>'}<button class="primary" id="next">${review?'确认提交模拟订单':'模拟结账'}</button>`:''
+ const totals=q&&rows?`<div class="line">商品小计<b>${money(q.subtotal)}</b></div>${review?`<div class="line">${q.delivery.label} · ${q.delivery.weight} g<b>${q.coupon?.code==="post"?money(q.coupon.saving):q.fee?money(q.fee):"免运费"}</b></div>${couponPicker(q)}${q.coupon?`<div class="line">${q.coupon.name}<b>−${money(q.coupon.saving)}</b></div>`:""}${redemption(q.reward)}<div class="line sum">合计<b>${money(q.total)}</b></div>`:'<p>选择收货地址后计算模拟运费</p>'}<button class="primary" id="next">${review?'确认提交模拟订单':'模拟结账'}</button>`:''
  show(review?'③ 核对模拟订单':'会员购物袋','<p>已关联 '+state.number+' · 不扣款、不发货</p>'+(review?'<div class="dest">'+summary(selected)+'</div>':'')+(rows||'<p class="empty">购物袋还是空的</p>')+totals+'<button class="link" id="continue">'+(review?'返回配送方式':'继续选购')+'</button>')
  panel.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>change(b.dataset.id,Math.max(0,basket[b.dataset.id]+Number(b.dataset.d))))
  $('#continue').onclick=()=>{if(review)return shipping();dlg.close();$('#beans').scrollIntoView()}
+ panel.querySelectorAll('[data-coupon]').forEach(b=>b.onclick=()=>reprice(0,b.dataset.coupon))
  if(review&&q.reward.max){
   $('#minus').onclick=()=>reprice(q.reward.used-100)
   $('#plus').onclick=()=>reprice(q.reward.used+100)
@@ -108,7 +121,7 @@ function cart(review=false){
   if(!review)return openBook(true)
   run(async()=>{
    $('#next').disabled=true
-   const out=await api('checkout',{...orderData(),method:q.delivery.method,used:q.reward.used,quote:q})
+   const out=await api('checkout',{...orderData(),method:q.delivery.method,used:q.reward.used,coupon:q.coupon?.code||'',quote:q})
    update(out)
    show('模拟下单成功','<p>'+out.id+'</p><p>'+q.delivery.label+' · 合计 '+money(out.receipt.total)+' · 获得 '+out.receipt.reward.earned+' 测试积分 · 未扣款，不发货。</p><a href="/member/" class="link">查看我的模拟订单 →</a>')
   })
@@ -187,7 +200,9 @@ function form(a={}){
 const orderData=()=>({rev:state.rev,address:selected.id,bookRev:book.rev})
 function shipping(){
  run(async()=>{
-  const {options}=await api('shipping',orderData())
+  const response=await api('shipping',orderData())
+  offers=response.offers
+  const {options}=response
   show('② 选择配送方式','<div class="dest">'+summary(selected)+'</div><p>净重 '+options[0].delivery.weight+' g · 模拟运费（澳元）</p>'+
    options.map((q,i)=>`<button class="route" data-route="${i}"><span class="line">${q.delivery.label}<b>${q.fee?money(q.fee):'免运费'}</b></span><span>${q.delivery.rule}</span><strong>合计 ${money(q.total)} →</strong></button>`).join('')+
    '<p class="hint">仅用于测试，不收款、不发货。'+(selected.country==='CN'?'续重不足 500 g 按 500 g 计算。':'')+'</p><button id="backAddr" class="link">更换地址</button>')
