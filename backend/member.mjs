@@ -1,10 +1,11 @@
+import {marketingTables,marketing,recordFollow} from './marketing.mjs';
 import {operator,manage} from './ops.mjs';
 import {tables,commerce} from './commerce.mjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 const host='https://faducci-wx-openid.onrender.com';
 const digest=value=>createHash('sha256').update(value).digest('hex');
-const files=new Map(['index.html','member.js','member.css','shop.html','shop.js','store.css','ops.html','ops.css','ops.js'].map(name=>[
+const files=new Map(['index.html','member.js','member.css','shop.html','shop.js','store.css','ops.html','ops.css','ops.js','marketing.html','marketing.js','marketing.css'].map(name=>[
   name==='index.html'?'/member/':'/member/'+name,readFileSync(new URL(name,import.meta.url))
 ]));
 export async function connect(){
@@ -14,6 +15,21 @@ export async function connect(){
   const {default:postgres}=await import('postgres');
   const sql=postgres(dbUrl,{max:3,idle_timeout:15,connect_timeout:6,onnotice:()=>{}});
   const db=(text,params=[])=>sql.unsafe(text,params);
+  db.marketingCheck=async()=>{
+    const {marketingCheck}=await import('./marketing-check.mjs');
+    const rollback=new Error('rollback');
+    try{
+      await sql.begin(async tx=>{
+        await tx.unsafe('CREATE TEMP TABLE test_marketing_marker(ok boolean)');
+        await tx.unsafe('SET LOCAL search_path TO pg_temp');
+        await marketingCheck((q,p=[])=>tx.unsafe(q,p));
+        throw rollback;
+      });
+    }catch(e){
+      if(e!==rollback)throw e;
+      console.info('marketing_rollback_passed new=1 restock=1 delivered=0');
+    }
+  };
   db.check=async()=>{
     const {shoppingCheck}=await import('./commerce-check.mjs');
     const {journey}=await import('./journey-check.mjs');
@@ -45,6 +61,8 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
       await db('CREATE TABLE IF NOT EXISTS test_members (wx TEXT PRIMARY KEY, number TEXT UNIQUE NOT NULL, joined TIMESTAMPTZ DEFAULT now(), shop TEXT UNIQUE, used TEXT UNIQUE, linked TIMESTAMPTZ)');
       await db('CREATE TABLE IF NOT EXISTS test_sessions (token TEXT PRIMARY KEY,wx TEXT NOT NULL, expires TIMESTAMPTZ NOT NULL)');
       await tables(db);
+      await marketingTables(db);
+      db.marketingCheck?.().catch(e=>console.error('marketing_check_failed',e.code||e.name));
       if(db.check&&Number(process.env.MEMBER_QA_UNTIL)>Date.now())
         db.check().catch(e=>console.error('shopping_check_failed',e.code||e.name));
       if(snapshot&&db.check){
@@ -69,9 +87,10 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
   };
   const attempts=new Map();
   return {
-    async login(req,res,send,appid,openid){
+    async login(req,res,send,appid,openid,follow){
       if(!await ready())return send(503,{error:'db'});
       const wx=digest(appid+'|'+openid);
+      if(follow)await recordFollow(db,wx,follow);
       const value=randomBytes(32).toString('hex');
       await db('DELETE FROM test_sessions WHERE token=$1',[token(req)]);
       await db("INSERT INTO test_sessions VALUES ($1,$2,now()+interval '12 hours')",[digest(value),wx]);
@@ -102,12 +121,13 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
       const [session]=await db('SELECT wx FROM test_sessions WHERE token=$1 AND expires>now()',[sid]);
       if(!session)return send(401,{error:'session'});
       const {wx}=session;
-      const op=req.url.match(/^\/member\/(bag|change|prepare|mock-pay|payment-status|orders|addresses|shipping|refund|ops)$/);
+      const op=req.url.match(/^\/member\/(bag|change|prepare|mock-pay|payment-status|orders|addresses|shipping|refund|ops|marketing)$/);
       if(op){
         let body='';
         for await(const chunk of req){if(body.length+chunk.length>8192)return send(413,{error:'size'});body+=chunk}
         let data;
         try{data=JSON.parse(body)}catch{return send(400,{error:'format'})}
+        if(op[1]==='marketing')return marketing(db,wx,snapshot,data,send);
         if(op[1]==='ops'){
           const [row]=await db('SELECT number,shop FROM test_members WHERE wx=$1',[wx]);
           if(!operator(row,snapshot))return send(403,{error:'denied'});

@@ -5,8 +5,10 @@ import {pathToFileURL} from 'node:url';
 const origin = 'https://faducci-cn-preview.onrender.com';
 const appid = 'wx301627a96a7245c5';
 const random = () => randomBytes(24).toString('hex');
+import {followReader} from './marketing.mjs';
 import {connect,members} from './member.mjs';
 export function server(secret, request = fetch, now = Date.now, member = members(null)) {
+  const readFollow=followReader(request);
   const pending = new Map();
   let reset = 0, starts = 0, exchanges = 0;
   return createServer(async (req,res) => {
@@ -40,7 +42,7 @@ export function server(secret, request = fetch, now = Date.now, member = members
       if (req.url.endsWith('/start')) {
         if (++starts > 30) return send(429,{error:'limit'});
         const state = random(), proof = random();
-        pending.set(state,{proof,login,until:now()+300000});
+        pending.set(state,{proof,login,follow:login&&data?.follow===true,until:now()+300000});
         const params = new URLSearchParams({appid,redirect_uri:origin+(login?'/member-return/':'/openid/'),response_type:'code',scope:'snsapi_base',state});
         return send(200,{state,proof,url:'https://open.weixin.qq.com/connect/oauth2/authorize?'+params+'#wechat_redirect'});
       }
@@ -57,7 +59,7 @@ export function server(secret, request = fetch, now = Date.now, member = members
       if (!response.ok || result.errcode || typeof result.openid !== 'string' ||
           !/^[A-Za-z0-9_-]{16,128}$/.test(result.openid) || !result.access_token)
         return send(502,{error:'wechat',number:Number.isInteger(result.errcode)?result.errcode:null});
-      if(login)return await member.login(req,res,send,appid,result.openid);
+      if(login)return await member.login(req,res,send,appid,result.openid,session.follow?await readFollow(appid,secret,result.openid):null);
       return send(200,{verified:true,masked:result.openid.slice(0,4)+'••••••'+result.openid.slice(-4)});
     } catch { if (!res.headersSent) send(502,{error:'network'}); }
   });

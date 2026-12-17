@@ -1,5 +1,6 @@
 'use strict';
 let orderView=0;
+const followCheck=location.search==='?follow';
 const fragment=location.hash.slice(1);
 if(fragment||location.search)history.replaceState(null,'',location.pathname);
 const el=s=>document.querySelector(s);
@@ -56,11 +57,11 @@ function display(data){
     authenticated?'注册后，测试库将保存你的微信标识摘要、会员号及注册时间。再次进入可自动登录。':
     wx?'登录后可注册或查看测试会员卡。在此设备再次进入时会自动登录，退出可关闭自动登录。':'请用手机微信打开本页，在微信中登录。');
 }
-async function login(){
+async function login(follow=false){
   message('正在连接微信…');
-  const {state,proof,url}=await api('start');
+  const {state,proof,url}=await api('start',{follow});
   if(new URL(url).origin!=='https://open.weixin.qq.com')throw Error();
-  sessionStorage.setItem(pending,JSON.stringify({state,proof}));
+  sessionStorage.setItem(pending,JSON.stringify({state,proof,follow}));
   location.replace(url);
 }
 async function action(fn){
@@ -94,9 +95,11 @@ action(async()=>{
     if(!saved?.state||params.get('state')!==saved.state||!params.get('code'))throw {error:'state'};
     const data=await api('exchange',{...saved,code:params.get('code')});
     localStorage.setItem(remember,'yes');
+    if(saved.follow&&data.member)return location.replace('marketing.html');
     display(data);
     return;
   }
+  if(followCheck&&wx)return login(true);
   try{display(await api('status'))}
   catch(e){
     if(e.error!=='session')throw e;
