@@ -13,3 +13,7 @@ dt,dd{padding:9px 0;border-top:1px solid #ece9df}dt{color:#5b695d}dd{margin:0;te
 #orders{font-size:14px;overflow-wrap:anywhere}#orders details{border-top:1px solid #e6dfd2;padding:12px 0}#orders summary{cursor:pointer;font-weight:650}
 
 .addressLink{display:block;text-align:center;padding:14px;color:#174433;font-weight:600}
+
+#benefits{margin-bottom:18px;padding:16px 18px;border:1px solid #dadbce;border-radius:18px;background:#fffdf8}
+#benefits h2{margin:0;font-size:18px}.balances{display:grid;grid-template-columns:1fr 1fr;font-size:13px;color:#61685e;margin:16px 0}.balances div+div{border-left:1px solid #dddcd1;padding-left:16px}.balances b{display:block;font-size:17px;color:#174433;overflow-wrap:anywhere}
+#checked{margin:0;font-size:13px;color:#61685e}

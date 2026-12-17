@@ -19,6 +19,11 @@ function renderProfile(profile){
   box.hidden=true;
   list.replaceChildren();
   el('#date').textContent='';
+  const b=profile?.benefits;
+  el('#benefits').hidden=!b;
+  el('#points').textContent=b?b.points?.toLocaleString('zh-CN')??'官网未提供':'';
+  el('#tier').textContent=b?b.tier??'官网未提供':'';
+  el('#checked').textContent=b?'核对日期 '+b.checked+' · 模拟订单不影响积分或等级。':'';
   if(!profile)return;
   const labels={milk:'奶咖',filter:'手冲',black:'黑咖啡',drip:'挂耳',floral:'花香',fruit:'果香',chocolate:'巧克力',fermented:'发酵风味',
     en:'英语','zh-Hans':'简体中文','zh-Hant':'繁體中文',ja:'日语',ko:'韩语'};

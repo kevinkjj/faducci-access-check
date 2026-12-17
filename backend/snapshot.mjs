@@ -1,5 +1,16 @@
 // The data is supplied only to the test service. Never infer identity from client input.
-export function loadSnapshot(raw) {
+function readBenefits(raw,account){
+  if(!raw)return;
+  try{
+    const b=JSON.parse(raw);
+    if(b.number!==account.number||b.joined!==account.joined||b.email!==account.email||
+       !/^\d{4}-\d{2}-\d{2}$/.test(b.checked)||b.checked<account.joined||
+       (b.points!==null&&(!Number.isSafeInteger(b.points)||b.points<0))||
+       (b.tier!==null&&(typeof b.tier!=='string'||!b.tier.trim()||b.tier.length>32)))return;
+    return {checked:b.checked,points:b.points,tier:b.tier?.trim()??null};
+  }catch{return}
+}
+export function loadSnapshot(raw,benefitsRaw) {
   if (!raw) return null;
   try {
     const s=JSON.parse(raw);
@@ -13,7 +24,7 @@ export function loadSnapshot(raw) {
         !Number.isSafeInteger(s.orders) || s.orders<0 ||
         typeof s.hasName!=='boolean'||typeof s.hasAddress!=='boolean')return null;
     const {asOf,email,joined,locale,drinks,flavours,orders,hasName,hasAddress}=s;
-    return {shop:s.shop,number:s.number,profile:{asOf,email,joined,locale,drinks,flavours,orders,hasName,hasAddress}};
+    return {shop:s.shop,number:s.number,profile:{benefits:readBenefits(benefitsRaw,s),asOf,email,joined,locale,drinks,flavours,orders,hasName,hasAddress}};
   }catch{return null}
 }
 export function viewMember(row,snapshot){

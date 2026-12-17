@@ -13,12 +13,16 @@
 <p>仅限获邀账户。输入专用绑定码，不要填写官网邮箱验证码。</p>
 <input id="code" required maxlength="36" autocomplete="off" spellcheck="false" placeholder="一次性绑定码">
 <button>确认绑定</button></form>
+<article id="benefits" hidden>
+<div class="title"><h2>官网积分与等级</h2><span>只读</span></div>
+<div class="balances"><div>可用积分<b id="points"></b></div><div>会员等级<b id="tier"></b></div></div>
+<p id="checked"></p></article>
 <div id="shopping" hidden><a class="shop" href="shop.html">选购咖啡 · 会员购物袋 →</a>
 <a class="addressLink" href="shop.html#addresses">管理收货地址 →</a>
 <article><div class="title"><h2>我的模拟订单</h2><span>最近 30 笔</span></div>
 <p>仅供测试，不扣款、不发货，不计入官网订单。</p><div id="orders" aria-live="polite"></div></article></div>
 <article id="profile" hidden><div class="title"><h2>官网会员资料</h2><span>只读</span></div>
 <p id="date"></p><dl></dl>
-<p>等级、积分和优惠券暂未接入。这里显示的是同步当日的资料，官网后续变更不会自动更新。</p></article>
+<p>优惠券暂未接入。这里显示的是同步当日的资料，官网后续变更不会自动更新。</p></article>
 <button id="logout" hidden>退出登录</button></div>
 <footer>测试数据与官网隔离，绑定不会更改官网账户、积分或订单。<br><a href="https://faducci-cn-preview.onrender.com/">← 返回中文商城</a></footer></main></body></html>

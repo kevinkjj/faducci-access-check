@@ -31,7 +31,7 @@ export async function connect(){
 }
 import {loadSnapshot,viewMember} from './snapshot.mjs';
 export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,raw=process.env.MEMBER_READONLY_SNAPSHOT){
-  const snapshot=loadSnapshot(raw);
+  const snapshot=loadSnapshot(raw,process.env.MEMBER_BENEFITS_READONLY);
   let initialized,cleanup=0;
   async function ready(){
     if(!db) return false;
@@ -43,7 +43,11 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
         db.check().catch(e=>console.error('shopping_check_failed',e.code||e.name));
       if(snapshot){
         const [row]=await db('SELECT number,shop,joined FROM test_members WHERE shop=$1 AND number=$2',[snapshot.shop,snapshot.number]);
-        console.info(viewMember(row,snapshot)?.profile?'member_snapshot_match':'member_snapshot_unmatched');
+        const profile=viewMember(row,snapshot)?.profile;
+        console.info(profile?'member_snapshot_match':'member_snapshot_unmatched');
+        const b=profile?.benefits;
+        if(b)console.info('benefits_readonly_match',b.points===null?'points_missing':'points_present',b.tier===null?'tier_missing':'tier_present');
+        else console.info('benefits_unavailable');
       }
     })().catch(e=>{initialized=null;throw e});
     await initialized;
