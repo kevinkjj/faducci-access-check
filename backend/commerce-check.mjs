@@ -11,9 +11,18 @@ export async function shoppingCheck(db){
  const test=structuredClone(source);
  const [first,second]=test.items[0].options;
  first.stock=5;first.price=1900;second.stock=0;
- const call=(path,data={},status=200,user=wx)=>commerce(db,user,path,data,(actual,result)=>{
+ const request=(path,data={},status=200,user=wx)=>commerce(db,user,path,data,(actual,result)=>{
    assert.equal(actual,status);return result;
  },async()=>test);
+ const call=async(path,data={},status=200,user=wx)=>{
+   if(path!=='checkout')return request(path,data,status,user);
+   const intent=await request('prepare',data,status,user);
+   if(status!==200)return;
+   const result=await request('mock-pay',{token:intent.token,outcome:'success'},200,user);
+   assert.equal(result.receipt.payment.amount,intent.amount);
+   assert.equal(result.receipt.payment.channel,'wechat-simulation');
+   return result;
+ };
  const bag=await call('bag');
  assert.deepEqual(bag.bag,{});
  await call('change',{rev:bag.rev,id:second.key,qty:1},409);
@@ -41,7 +50,31 @@ export async function shoppingCheck(db){
  assert.equal(free.reward.earned,19);
  await call('shipping',{...newcomer,coupon:'post',method:'express'},409);
  await call('checkout',{...newcomer,quote:{...intro,total:1}},409);
- const firstOrder=await call('checkout',{...newcomer,quote:intro});
+ const orderData={...newcomer,quote:intro};
+ const start=()=>call('prepare',orderData);
+ const finish=(intent,outcome='success',status=200,user=wx)=>call('mock-pay',{token:intent.token,outcome},status,user);
+ for(const action of ['cancel','fail']){
+   const attempt=await start();
+   assert.equal(attempt.amount,2395);
+   await finish(attempt,'success',409,other);
+   assert.equal((await finish(attempt,action)).outcome,action);
+   await finish(attempt,'success',409);
+   assert.equal((await call('orders')).orders.length,0);
+   assert.deepEqual((await call('bag')).bag,single.bag);
+ }
+ const timeout=await start();
+ await db("UPDATE test_wx_cashier SET expires=now()-interval '1 minute' WHERE wx=$1",[wx]);
+ await finish(timeout,'success',409);
+ const changed=await start();
+ first.price++;
+ await finish(changed,'success',409);
+ first.price--;
+ const current=await start();
+ await finish(changed,'success',409);
+ const firstOrder=await finish(current);
+ await finish(current,'success',409);
+ assert.equal(firstOrder.receipt.payment.amount,2395);
+ assert.equal((await call('orders')).orders.length,1);
  assert.equal((await call('orders')).coupons[0].reason,'已使用');
  await call('refund',{id:firstOrder.id});
  assert.equal((await call('orders')).coupons[0].reason,'');
@@ -74,7 +107,9 @@ export async function shoppingCheck(db){
  assert.deepEqual((await call('bag')).bag,{});
  const {orders}=await call('orders');
  assert.equal(orders.length,2);
- assert.deepEqual(orders.find(x=>x.id===order.id).receipt,payload.quote);
+ const {payment,...paidQuote}=orders.find(x=>x.id===order.id).receipt;
+ assert.equal(payment.currency,'AUD');
+ assert.deepEqual(paidQuote,payload.quote);
  book=await save(book.rev,cn);
  const again=await call('change',{rev:order.rev,id:first.key,qty:4});
  const address=book.entries[1].id;

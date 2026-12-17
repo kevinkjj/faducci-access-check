@@ -60,7 +60,7 @@ function failure(e){
    $('#retry').onclick=()=>openBook(checking)
    return
  }
- const msg=e.error==='stock'?'库存发生变化，请重新确认数量。':e.error==='stale'?'购物袋、优惠券、积分或价格已更新，请重新核对。':'请求未确认，请先查看模拟订单，避免重复下单。'
+ const msg=e.error==='expired'?'支付请求已过期或已处理，请先查看模拟订单。':e.error==='stock'?'库存发生变化，请重新确认数量。':e.error==='stale'?'购物袋、优惠券、积分或价格已更新，请重新核对。':'请求未确认，请先查看模拟订单，避免重复下单。'
  show('请重新核对','<p>'+msg+'</p><button id="reload" class="primary">刷新购物袋</button><a href="/member/" class="link">查看模拟订单</a>')
 
  $('#reload').onclick=()=>{history.replaceState(null,'','shop.html#bag');location.reload()}
@@ -107,7 +107,7 @@ function cart(review=false){
   return `<div class="line row"><img src="https://faducci-cn-preview.onrender.com/images/${p.i}.webp" alt=""><div><strong>${p.name}</strong><p>${p.type} · ${v.size} × ${n}</p><b>${money(n*v.price)}</b>${review?'':`<div class="qty"><button data-id="${id}" data-d="-1" aria-label="减少数量">−</button>${n}<button data-id="${id}" data-d="1" aria-label="增加数量" ${n>=v.stock?'disabled':''}>+</button><button class="link" data-id="${id}" data-d="-99">移除</button></div>${n>v.stock?'库存不足，请调整或移除':''}`}</div></div>`
  }).join('')
  const q=review?chosen:state.quote
- const totals=q&&rows?`<div class="line">商品小计<b>${money(q.subtotal)}</b></div>${review?`<div class="line">${q.delivery.label} · ${q.delivery.weight} g<b>${q.coupon?.code==="post"?money(q.coupon.saving):q.fee?money(q.fee):"免运费"}</b></div>${couponPicker(q)}${q.coupon?`<div class="line">${q.coupon.name}<b>−${money(q.coupon.saving)}</b></div>`:""}${redemption(q.reward)}<div class="line sum">合计<b>${money(q.total)}</b></div>`:'<p>选择收货地址后计算模拟运费</p>'}<button class="primary" id="next">${review?'确认提交模拟订单':'模拟结账'}</button>`:''
+ const totals=q&&rows?`<div class="line">商品小计<b>${money(q.subtotal)}</b></div>${review?`<div class="line">${q.delivery.label} · ${q.delivery.weight} g<b>${q.coupon?.code==="post"?money(q.coupon.saving):q.fee?money(q.fee):"免运费"}</b></div>${couponPicker(q)}${q.coupon?`<div class="line">${q.coupon.name}<b>−${money(q.coupon.saving)}</b></div>`:""}${redemption(q.reward)}<div class="line sum">合计<b>${money(q.total)}</b></div>`:'<p>选择收货地址后计算模拟运费</p>'}<button class="primary" id="next">${review?'微信支付（模拟）':'模拟结账'}</button>`:''
  show(review?'③ 核对模拟订单':'会员购物袋','<p>已关联 '+state.number+' · 不扣款、不发货</p>'+(review?'<div class="dest">'+summary(selected)+'</div>':'')+(rows||'<p class="empty">购物袋还是空的</p>')+totals+'<button class="link" id="continue">'+(review?'返回配送方式':'继续选购')+'</button>')
  panel.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>change(b.dataset.id,Math.max(0,basket[b.dataset.id]+Number(b.dataset.d))))
  $('#continue').onclick=()=>{if(review)return shipping();dlg.close();$('#beans').scrollIntoView()}
@@ -119,13 +119,36 @@ function cart(review=false){
  }
  if(totals)$('#next').onclick=()=>{
   if(!review)return openBook(true)
-  run(async()=>{
-   $('#next').disabled=true
-   const out=await api('checkout',{...orderData(),method:q.delivery.method,used:q.reward.used,coupon:q.coupon?.code||'',quote:q})
-   update(out)
-   show('模拟下单成功','<p>'+out.id+'</p><p>'+q.delivery.label+' · 合计 '+money(out.receipt.total)+' · 获得 '+out.receipt.reward.earned+' 测试积分 · 未扣款，不发货。</p><a href="/member/" class="link">查看我的模拟订单 →</a>')
-  })
+  openCashier(q)
  }
+}
+function openCashier(q){
+ run(async()=>{
+  const intent=await api('prepare',{...orderData(),method:q.delivery.method,used:q.reward.used,coupon:q.coupon?.code||'',quote:q})
+  show('微信支付 · 模拟收银台',`<div class="counter">
+   <strong>CAFE FADUCCI</strong><b>${money(intent.amount)}</b>
+   <p>仅供测试 · 不会扣款或发货</p></div>
+   <div class="line">商品小计<b>${money(q.subtotal)}</b></div>
+   <div class="line">原运费<b>${money(q.coupon?.code==='post'?q.coupon.saving:q.fee)}</b></div>
+   ${q.coupon?'<div class="line">'+q.coupon.name+'<b>−'+money(q.coupon.saving)+'</b></div>':''}
+   ${q.reward.used?'<div class="line">积分抵扣<b>−'+money(q.reward.discount)+'</b></div>':''}
+   <p class="hint">支付请求 15 分钟内有效。请选择要测试的结果，无需输入密码。</p>
+   <button class="primary" data-result="success">${intent.amount?'模拟支付成功':'确认零元模拟订单'}</button>
+   <div class="line"><button class="link" data-result="fail">模拟支付失败</button><button class="link" data-result="cancel">取消模拟支付</button></div>`)
+  panel.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>run(async()=>{
+   const outcome=b.dataset.result
+   panel.querySelectorAll('button').forEach(btn=>btn.disabled=true)
+   const out=await api('mock-pay',{token:intent.token,outcome})
+   if(outcome!=='success'){
+    show(outcome==='cancel'?'已取消模拟支付':'模拟支付失败','<p>未扣款，未生成订单。购物袋已保留，积分和优惠券未使用。</p><button class="primary" id="again">重新模拟支付</button><button class="link" id="review">返回核对订单</button>')
+    $('#again').onclick=()=>openCashier(q)
+    $('#review').onclick=()=>cart(true)
+    return
+   }
+   update(out)
+   show('微信模拟支付成功','<div class="counter"><strong>模拟支付金额</strong><b>'+money(out.receipt.total)+'</b><p>未实际扣款，不发货</p></div><p>模拟订单号 '+out.id+'</p><p>模拟流水号 '+out.receipt.payment.reference+'</p><p>获得 '+out.receipt.reward.earned+' 测试积分</p><a href="/member/" class="link">查看我的模拟订单 →</a>')
+  }))
+ })
 }
 let book,checking,selected,chosen
 const countries={AU:'澳大利亚',CN:'中国内地'}

@@ -180,6 +180,11 @@ async function showOrders(member){
       for(const v of receipt.lines)line('div',v.name+' · '+v.type+' '+v.size+' × '+v.qty+'　'+money(v.qty*v.price));
       line('p','小计 '+money(receipt.subtotal)+' · 运费 '+money(receipt.fee));
       if(receipt.coupon)line('p',receipt.coupon.name+' · 已减 '+money(receipt.coupon.saving)+(receipt.refunded?' · 已重新核算资格':''));
+      if(receipt.payment){
+        const pay=receipt.payment;
+        line('p','微信模拟支付 · '+money(pay.amount)+' · '+(receipt.refunded?'已模拟退款':'模拟成功'));
+        line('p','模拟流水号 '+pay.reference+' · 未实际扣款');
+      }
       const d=receipt.delivery;
       if(d)line('p',d.label+' · '+d.weight+' g · '+d.destination);
       const r=receipt.reward;
