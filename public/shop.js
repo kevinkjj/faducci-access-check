@@ -58,7 +58,7 @@ function cart(review=false){
   return `<div class="line row"><img src="images/${i}.webp" alt=""><div><strong>${p.name}</strong><p>${p.type} · ${v.size} × ${n}</p><b>${money(n*v.price)}</b>${review?'':`<div class="qty"><button data-id="${id}" data-d="-1" aria-label="减少数量">−</button>${n}<button data-id="${id}" data-d="1" aria-label="增加数量" ${n>=99?'disabled':''}>+</button><button class="link" data-id="${id}" data-d="-99">移除</button></div>`}</div></div>`
  }).join('')
  const fee=sum>=6000?0:995
- show(review?'模拟结账':'购物袋',!sum?'<p class="empty">购物袋还是空的</p><button class="primary" id="continue">去选咖啡</button>':`<p>测试版 · 不收款，不创建真实订单。${storage?'':'当前设备无法保存购物袋。'}</p>${rows}<div class="line">商品小计<b>${money(sum)}</b></div><div class="line">澳洲境内模拟配送<b>${fee?money(fee):'免运费'}</b></div><div class="line sum">合计<b>${money(sum+fee)}</b></div><button class="primary" id="next">${review?'完成模拟下单':'模拟结账'}</button><button class="link" id="continue">${review?'返回购物袋':'继续选购'}</button>`)
+ show(review?'模拟结账':'购物袋',!sum?'<p class="empty">购物袋还是空的</p><button class="primary" id="continue">去选咖啡</button>':`<p>游客体验 · 不记入会员订单。<a class="member" href="https://faducci-wx-openid.onrender.com/member/shop.html">前往会员商城重新选购 →</a>${storage?'':'当前设备无法保存购物袋。'}</p>${rows}<div class="line">商品小计<b>${money(sum)}</b></div><div class="line">澳洲境内模拟配送<b>${fee?money(fee):'免运费'}</b></div><div class="line sum">合计<b>${money(sum+fee)}</b></div><button class="primary" id="next">${review?'完成模拟下单':'模拟结账'}</button><button class="link" id="continue">${review?'返回购物袋':'继续选购'}</button>`)
  panel.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
    const pos=dlg.scrollTop,id=b.dataset.id;basket[id]+=Number(b.dataset.d)
    if(basket[id]<=0)delete basket[id]

@@ -1,17 +1,33 @@
+import {tables,commerce} from './commerce.mjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 const host='https://faducci-wx-openid.onrender.com';
 const digest=value=>createHash('sha256').update(value).digest('hex');
-const files=new Map(['index.html','member.js','member.css'].map(name=>[
+const files=new Map(['index.html','member.js','member.css','shop.html','shop.js','store.css'].map(name=>[
   name==='index.html'?'/member/':'/member/'+name,readFileSync(new URL(name,import.meta.url))
 ]));
 export async function connect(){
-  const db=process.env.MEMBER_DATABASE_URL?.trim();
-  if (!db) return null;
-  try { if(new URL(db).hostname!=='dpg-dchn17qvcj2c73cj7hr0-a')return null; }catch{return null}
+  const dbUrl=process.env.MEMBER_DATABASE_URL?.trim();
+  if (!dbUrl) return null;
+  try { if(new URL(dbUrl).hostname!=='dpg-dchn17qvcj2c73cj7hr0-a')return null; }catch{return null}
   const {default:postgres}=await import('postgres');
-  const sql=postgres(db,{max:3,idle_timeout:15,connect_timeout:6,onnotice:()=>{}});
-  return (text,params=[])=>sql.unsafe(text,params);
+  const sql=postgres(dbUrl,{max:3,idle_timeout:15,connect_timeout:6,onnotice:()=>{}});
+  const db=(text,params=[])=>sql.unsafe(text,params);
+  db.check=async()=>{
+    const {shoppingCheck}=await import('./commerce-check.mjs');
+    const rollback=new Error('rollback');
+    let info;
+    try{
+      await sql.begin(async tx=>{
+        info=await shoppingCheck((text,params=[])=>tx.unsafe(text,params));
+        throw rollback;
+      });
+    }catch(e){
+      if(e!==rollback)throw e;
+      console.info('shopping_check_passed_rollback',...info);
+    }
+  };
+  return db;
 }
 import {loadSnapshot,viewMember} from './snapshot.mjs';
 export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,raw=process.env.MEMBER_READONLY_SNAPSHOT){
@@ -22,6 +38,9 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
     initialized??=(async()=>{
       await db('CREATE TABLE IF NOT EXISTS test_members (wx TEXT PRIMARY KEY, number TEXT UNIQUE NOT NULL, joined TIMESTAMPTZ DEFAULT now(), shop TEXT UNIQUE, used TEXT UNIQUE, linked TIMESTAMPTZ)');
       await db('CREATE TABLE IF NOT EXISTS test_sessions (token TEXT PRIMARY KEY,wx TEXT NOT NULL, expires TIMESTAMPTZ NOT NULL)');
+      await tables(db);
+      if(db.check&&Number(process.env.MEMBER_QA_UNTIL)>Date.now())
+        db.check().catch(e=>console.error('shopping_check_failed',e.code||e.name));
       if(snapshot){
         const [row]=await db('SELECT number,shop,joined FROM test_members WHERE shop=$1 AND number=$2',[snapshot.shop,snapshot.number]);
         console.info(viewMember(row,snapshot)?.profile?'member_snapshot_match':'member_snapshot_unmatched');
@@ -49,7 +68,7 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
       return send(200,await info(wx));
     },
     async handle(req,res,send){
-      res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'");
+      res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://faducci-cn-preview.onrender.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'");
       res.setHeader('Referrer-Policy','no-referrer');
       res.setHeader('Cache-Control','no-store');
       res.setHeader('X-Content-Type-Options','nosniff');
@@ -72,6 +91,14 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
       const [session]=await db('SELECT wx FROM test_sessions WHERE token=$1 AND expires>now()',[sid]);
       if(!session)return send(401,{error:'session'});
       const {wx}=session;
+      const op=req.url.match(/^\/member\/(bag|change|checkout|orders)$/);
+      if(op){
+        let body='';
+        for await(const chunk of req){if(body.length+chunk.length>8192)return send(413,{error:'size'});body+=chunk}
+        let data;
+        try{data=JSON.parse(body)}catch{return send(400,{error:'format'})}
+        return commerce(db,wx,op[1],data,send);
+      }
       if(req.url==='/member/register'){
         const number='FD-'+randomBytes(6).toString('hex').toUpperCase();
         await db('INSERT INTO test_members (wx,number) VALUES ($1,$2) ON CONFLICT(wx) DO NOTHING',[wx,number]);

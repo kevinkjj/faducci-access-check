@@ -1,0 +1,105 @@
+import {readFileSync} from 'node:fs';
+import {randomUUID,createHash} from 'node:crypto';
+const base=JSON.parse(readFileSync(new URL('./catalog.json',import.meta.url)));
+const key=id=>createHash('sha256').update(id).digest('hex').slice(0,24);
+const validPrice=n=>Number.isSafeInteger(n)&&n>0&&n<10000000;
+const snapshotStock=JSON.parse(process.env.MEMBER_STOCK_SNAPSHOT||'{}');
+for(const item of base.items)for(const v of item.options){
+  const n=snapshotStock[v.key];
+  if(Number.isSafeInteger(n)&&n>=0){v.stock=Math.min(n,99);v.ok=n>0}
+}
+let current=base, until=0, pending;
+export function synced(products){
+  if(!Array.isArray(products)||!products.length)throw Error('empty');
+  const byKey=new Map();
+  for(const p of products)for(const v of p.variants){
+    if(!validPrice(v.priceCents))throw Error('price');
+    byKey.set(key(v.id),v);
+  }
+  let hits=0;
+  const items=base.items.map(p=>({...p,options:p.options.map(option=>{
+    const v=byKey.get(option.key);
+    if(!v)return {...option,stock:0,ok:false};
+    hits++;
+    const stock=Number.isSafeInteger(v.stock)&&v.stock>0?Math.min(v.stock,99):0;
+    return {...option,price:v.priceCents,stock,ok:stock>0};
+  })}));
+  if(!hits)throw Error('catalog mismatch');
+  return {items,updated:new Date().toISOString(),source:'refresh'};
+}
+export async function catalog(){
+  if(Date.now()<until)return current;
+  if(!pending)pending=(async()=>{
+    try{
+      const r=await fetch('https://faducci.com.au/api/products?locale=zh-Hans&snapshot=1',
+        {redirect:'error',signal:AbortSignal.timeout(5000)});
+      if(!r.ok)throw Error('catalog');
+      current=synced((await r.json()).products);
+      until=Date.now()+300000;
+    }catch{
+      current={...current,source:'snapshot'};until=Date.now()+60000;
+    }finally{pending=null}
+    return current;
+  })();
+  return pending;
+}
+export async function tables(db){
+  await db("CREATE TABLE IF NOT EXISTS test_bags (wx text PRIMARY KEY REFERENCES test_members(wx),rev text NOT NULL, bag jsonb NOT NULL DEFAULT '{}'::jsonb)");
+  await db("CREATE TABLE IF NOT EXISTS test_mock_orders (id text PRIMARY KEY,wx text NOT NULL REFERENCES test_members(wx),revision text NOT NULL,receipt jsonb NOT NULL,created timestamptz NOT NULL DEFAULT now(),UNIQUE(wx,revision))");
+}
+export function quote(bag,items){
+  const lines=[];
+  for(const [id,qty] of Object.entries(bag)){
+    const product=items.find(p=>p.options.some(v=>v.key===id));
+    const v=product?.options.find(o=>o.key===id);
+    if(!v||!Number.isInteger(qty)||qty<1||qty>v.stock)return null;
+    lines.push({name:product.name,type:product.type,size:v.size,qty,price:v.price});
+  }
+  const subtotal=lines.reduce((a,l)=>a+l.qty*l.price,0);
+  const fee=subtotal&&subtotal<6000?995:0;
+  return {lines,subtotal,fee,total:subtotal+fee};
+}
+export async function commerce(db,wx,path,data,send,inventory=catalog){
+  const [m]=await db('SELECT number FROM test_members WHERE wx=$1',[wx]);
+  if(!m)return send(403,{error:'register'});
+  if(path==='orders'){
+    const orders=await db('SELECT id,receipt,created FROM test_mock_orders WHERE wx=$1 ORDER BY created DESC LIMIT 30',[wx]);
+    return send(200,{orders});
+  }
+  const {items,updated,source}=await inventory();
+  async function load(){
+    const [row]=await db('SELECT bag,rev FROM test_bags WHERE wx=$1',[wx]);
+    return row||{bag:{},rev:'empty'};
+  }
+  const {bag,rev}=await load();
+  const state=(bag,rev)=>({number:m.number,bag,rev,quote:quote(bag,items)});
+  if(path==='bag')return send(200,{...state(bag,rev),items,updated,source});
+  if(!data||data.rev!==rev)return send(409,{error:'stale'});
+  const next=randomUUID();
+  if(path==='change'){
+    const {id,qty}=data;
+    if(!/^[0-9a-f]{24}$/.test(id)||typeof id!=='string'||!Number.isInteger(qty)||qty<0||qty>99)return send(400,{error:'quantity'});
+    if(qty){
+      const v=items.flatMap(p=>p.options).find(v=>v.key===id);
+      if(!v||qty>v.stock)return send(409,{error:'stock'});
+      bag[id]=qty;
+    }else delete bag[id];
+    const updated=rev==='empty'?
+      await db('INSERT INTO test_bags(wx,rev,bag) VALUES ($1,$2,$3::text::jsonb) ON CONFLICT DO NOTHING RETURNING rev',[wx,next,JSON.stringify(bag)]):
+      await db('UPDATE test_bags SET rev=$2,bag=$3::text::jsonb WHERE wx=$1 AND rev=$4 RETURNING rev',[wx,next,JSON.stringify(bag),rev]);
+    if(!updated.length)return send(409,{error:'stale'});
+    return send(200,state(bag,next));
+  }
+  if(path!=='checkout')return send(404,{error:'path'});
+  const receipt=quote(bag,items);
+  if(!receipt||!receipt.lines.length)return send(409,{error:'stock'});
+  if(JSON.stringify(receipt)!==JSON.stringify(data.quote))return send(409,{error:'stale'});
+  const id='SIM-'+randomUUID().slice(0,13).toUpperCase();
+  // A concurrent checkout or edit can consume this cart revision only once.
+  const rows=await db(`WITH purchased AS (
+    UPDATE test_bags SET bag='{}'::jsonb,rev=$3 WHERE wx=$1 AND rev=$2 RETURNING wx
+  ) INSERT INTO test_mock_orders(id,wx,revision,receipt)
+    SELECT $4,wx,$2,$5::text::jsonb FROM purchased RETURNING id`,[wx,rev,next,id,JSON.stringify(receipt)]);
+  if(!rows.length)return send(409,{error:'stale'});
+  return send(200,{...state({},next),id,receipt});
+}

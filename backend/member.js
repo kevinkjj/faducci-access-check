@@ -1,4 +1,5 @@
 'use strict';
+let orderView=0;
 const fragment=location.hash.slice(1);
 if(fragment||location.search)history.replaceState(null,'',location.pathname);
 const el=s=>document.querySelector(s);
@@ -36,6 +37,7 @@ function renderProfile(profile){
 }
 function display(data){
   renderProfile(data.member?.profile);
+  showOrders(data.member);
   const {member,authenticated}=data;
   el('#actions').hidden=false;
   el('#login').hidden=authenticated||!wx;
@@ -76,7 +78,7 @@ el('form').onsubmit=e=>{
   el('#code').value='';
   action(async()=>display(await api('bind',{code})));
 };
-window.addEventListener('pagehide',()=>renderProfile(null));
+window.addEventListener('pagehide',()=>{renderProfile(null);showOrders(null)});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 action(async()=>{
   if(fragment){
@@ -96,3 +98,27 @@ action(async()=>{
     display({authenticated:false});
   }
 });
+
+async function showOrders(member){
+  const version=++orderView;
+  const target=el('#orders');
+  el('#shopping').hidden=!member;
+  target.replaceChildren();
+  if(!member)return;
+  target.textContent='正在读取模拟订单…';
+  const money=n=>'A$'+(n/100).toFixed(2);
+  try{
+    const {orders}=await api('orders');
+    if(version!==orderView)return;
+    target.textContent=orders.length?'':'暂时没有模拟订单';
+    for(const {id,created,receipt} of orders){
+      const box=document.createElement('details');
+      const line=(tag,text)=>{const child=document.createElement(tag);child.textContent=text;box.append(child)};
+      line('summary',id+' · '+money(receipt.total));
+      line('p',new Date(created).toLocaleString('zh-CN')+' · 模拟完成');
+      for(const v of receipt.lines)line('div',v.name+' · '+v.type+' '+v.size+' × '+v.qty+'　'+money(v.qty*v.price));
+      line('p','小计 '+money(receipt.subtotal)+' · 运费 '+money(receipt.fee));
+      target.append(box);
+    }
+  }catch{if(version===orderView)target.textContent='读取失败，请刷新重试。'}
+}
