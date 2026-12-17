@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>商城运营 · CAFE FADUCCI</title><link rel="stylesheet" href="ops.css"><script defer src="ops.js"></script></head>
+<body><main><header><strong>CAFE FADUCCI</strong><a href="/member/">返回会员中心</a></header>
+<div class="top"><h1>商城运营</h1><button id="reload">刷新</button></div>
+<p class="notice">测试环境 · 澳元 AUD · 仅模拟发货，不联系承运商</p>
+<p role="status" id="msg">正在验证管理员身份…</p>
+<section id="app" hidden>
+<nav><button>概览</button><button>订单</button><button>会员</button><button>优惠券</button></nav>
+<div class="tools">
+<select id="range" aria-label="统计时段"><option value="0">全部时间</option><option value="1">近 24 小时</option><option value="7">近 7 天</option><option value="30">近 30 天</option></select>
+<select id="stage" aria-label="订单状态"></select>
+<input id="search" type="search" placeholder="搜索" aria-label="搜索"></div>
+<div id="view"></div></section>
+<dialog><h2 id="question"></h2><p id="desc"></p><div class="top"><button id="cancel">取消</button><button class="go" id="confirm">确认</button></div></dialog>
+</main></body></html>

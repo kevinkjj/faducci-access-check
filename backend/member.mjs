@@ -1,9 +1,10 @@
+import {operator,manage} from './ops.mjs';
 import {tables,commerce} from './commerce.mjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 const host='https://faducci-wx-openid.onrender.com';
 const digest=value=>createHash('sha256').update(value).digest('hex');
-const files=new Map(['index.html','member.js','member.css','shop.html','shop.js','store.css'].map(name=>[
+const files=new Map(['index.html','member.js','member.css','shop.html','shop.js','store.css','ops.html','ops.css','ops.js'].map(name=>[
   name==='index.html'?'/member/':'/member/'+name,readFileSync(new URL(name,import.meta.url))
 ]));
 export async function connect(){
@@ -19,12 +20,14 @@ export async function connect(){
     let info;
     try{
       await sql.begin(async tx=>{
+        // The self-test runs inside a forced rollback. Preserve any paused store campaigns.
+        await tx.unsafe('UPDATE test_ops_coupons SET enabled=true WHERE NOT enabled');
         info=await shoppingCheck((text,params=[])=>tx.unsafe(text,params));
         throw rollback;
       });
     }catch(e){
       if(e!==rollback)throw e;
-      console.info('lookup_check_passed_rollback',...info);
+      console.info('ops_check_passed_rollback',...info);
     }
   };
   return db;
@@ -44,6 +47,7 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
       if(snapshot){
         const [row]=await db('SELECT number,shop,joined FROM test_members WHERE shop=$1 AND number=$2',[snapshot.shop,snapshot.number]);
         const profile=viewMember(row,snapshot)?.profile;
+        console.info(operator(row,snapshot)?'ops_owner_match':'ops_owner_unavailable');
         console.info(profile?'member_snapshot_match':'member_snapshot_unmatched');
         const b=profile?.benefits;
         if(b)console.info('benefits_readonly_match',b.points===null?'points_missing':'points_present',b.tier===null?'tier_missing':'tier_present');
@@ -58,7 +62,7 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
   const token=req=>digest(req.headers.cookie?.match(/(?:^|; *)__Host-fd=([a-f0-9]{64})(?:;|$)/)?.[1]||'');
   const info=async wx=>{
     const [row]=await db('SELECT number,shop,joined FROM test_members WHERE wx=$1',[wx]);
-    return {authenticated:true,member:viewMember(row,snapshot)};
+    return {authenticated:true,member:viewMember(row,snapshot),operator:operator(row,snapshot)};
   };
   const attempts=new Map();
   return {
@@ -95,12 +99,22 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,
       const [session]=await db('SELECT wx FROM test_sessions WHERE token=$1 AND expires>now()',[sid]);
       if(!session)return send(401,{error:'session'});
       const {wx}=session;
-      const op=req.url.match(/^\/member\/(bag|change|prepare|mock-pay|payment-status|orders|addresses|shipping|refund)$/);
+      const op=req.url.match(/^\/member\/(bag|change|prepare|mock-pay|payment-status|orders|addresses|shipping|refund|ops)$/);
       if(op){
         let body='';
         for await(const chunk of req){if(body.length+chunk.length>8192)return send(413,{error:'size'});body+=chunk}
         let data;
         try{data=JSON.parse(body)}catch{return send(400,{error:'format'})}
+        if(op[1]==='ops'){
+          const [row]=await db('SELECT number,shop FROM test_members WHERE wx=$1',[wx]);
+          if(!operator(row,snapshot))return send(403,{error:'denied'});
+          if(data?.action==='refund'&&typeof data.id==='string'){
+            const [target]=await db('SELECT wx FROM test_mock_orders WHERE id=$1',[data.id]);
+            if(!target)return send(409,{error:'stale'});
+            return commerce(db,target.wx,'refund',{id:data.id},send);
+          }
+          return manage(db,data,send);
+        }
         return commerce(db,wx,op[1],data,send);
       }
       if(req.url==='/member/register'){

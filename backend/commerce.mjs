@@ -1,3 +1,4 @@
+import {opsTables,disabled} from './ops.mjs';
 import {paymentTable,prepare,resolvePayment,reference,lookup} from './mock-pay.mjs';
 import {coupons,offersFor,price} from './coupons.mjs';
 import {account,historyFor} from './rewards.mjs';
@@ -50,6 +51,7 @@ export async function catalog(){
 }
 export async function tables(db){
   await paymentTable(db);
+  await opsTables(db);
   await db("CREATE TABLE IF NOT EXISTS test_addresses (wx text PRIMARY KEY REFERENCES test_members(wx),rev text NOT NULL,entries jsonb NOT NULL)");
   await db("CREATE TABLE IF NOT EXISTS test_bags (wx text PRIMARY KEY REFERENCES test_members(wx),rev text NOT NULL, bag jsonb NOT NULL DEFAULT '{}'::jsonb)");
   await db("CREATE TABLE IF NOT EXISTS test_mock_orders (id text PRIMARY KEY,wx text NOT NULL REFERENCES test_members(wx),revision text NOT NULL,receipt jsonb NOT NULL,created timestamptz NOT NULL DEFAULT now(),UNIQUE(wx,revision))");
@@ -73,7 +75,7 @@ export async function commerce(db,wx,path,data,send,inventory=catalog){
   if(path==='orders'){
     const orders=await historyFor(db,wx);
     const wallet=account(orders);
-    return send(200,{orders:orders.slice(0,30),wallet,coupons:coupons(orders,wallet)});
+    return send(200,{orders:orders.slice(0,30),wallet,coupons:coupons(orders,wallet,await disabled(db))});
   }
   if(path==='refund'){
     if(typeof data?.id!=='string'||!/^SIM-[A-F0-9]{8}-[A-F0-9]{4}$/.test(data.id))return send(400,{error:'id'});
@@ -125,7 +127,7 @@ export async function commerce(db,wx,path,data,send,inventory=catalog){
   const address=book.entries.find(a=>a.id===data.address);
   if(!address||data.bookRev!==book.rev)return send(409,{error:'address'});
   const orders=await historyFor(db,wx);
-  const wallet=account(orders),cards=coupons(orders,wallet);
+  const wallet=account(orders),cards=coupons(orders,wallet,await disabled(db));
   const offers={};
   const options=delivery(q,address).filter(o=>data.method===undefined||data.method===o.delivery.method).map(option=>{
     const choices=offersFor(cards,option);
@@ -141,16 +143,18 @@ export async function commerce(db,wx,path,data,send,inventory=catalog){
   receipt.payment={channel:'wechat-simulation',currency:'AUD',amount:receipt.total,reference:reference(payment.token)};
   const id='SIM-'+randomUUID().slice(0,13).toUpperCase();
   // A concurrent checkout or edit can consume this cart revision only once.
-  const rows=await db(`WITH valid AS (
+  const rows=await db(`WITH active_card AS (
+    SELECT code FROM test_ops_coupons WHERE code=$8 AND enabled FOR SHARE
+  ), valid AS (
     SELECT wx FROM test_wx_cashier WHERE wx=$1 AND token=$7 AND expires>clock_timestamp() FOR UPDATE
   ), destination AS (
     SELECT wx FROM test_addresses WHERE wx=$1 AND rev=$6 FOR UPDATE
   ), purchased AS (
-    UPDATE test_bags SET bag='{}'::jsonb,rev=$3 WHERE wx=$1 AND rev=$2 AND EXISTS (SELECT 1 FROM destination) AND EXISTS (SELECT 1 FROM valid) RETURNING wx
+    UPDATE test_bags SET bag='{}'::jsonb,rev=$3 WHERE wx=$1 AND rev=$2 AND EXISTS (SELECT 1 FROM destination) AND EXISTS (SELECT 1 FROM valid) AND ($8='' OR EXISTS(SELECT 1 FROM active_card)) RETURNING wx
   ), consumed AS (
     DELETE FROM test_wx_cashier WHERE wx=$1 AND token=$7 AND EXISTS (SELECT 1 FROM purchased) RETURNING wx
   ) INSERT INTO test_mock_orders(id,wx,revision,receipt)
-    SELECT $4,wx,$2,$5::text::jsonb FROM consumed RETURNING id`,[wx,rev,next,id,JSON.stringify(receipt),book.rev,payment.token]);
+    SELECT $4,wx,$2,$5::text::jsonb FROM consumed RETURNING id`,[wx,rev,next,id,JSON.stringify(receipt),book.rev,payment.token,receipt.coupon?.code||'']);
   if(!rows.length)return send(409,{error:'stale'});
   return send(200,{...state({},next),id,receipt});
 }

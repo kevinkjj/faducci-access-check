@@ -28,3 +28,5 @@ dt,dd{padding:9px 0;border-top:1px solid #ece9df}dt{color:#5b695d}dd{margin:0;te
 .ticket b{text-align:center;color:#854124;font-size:14px}.ticket div{border-left:1px dashed #b49f79;padding-left:9px}.ticket strong{font-weight:700;font-size:14px}.ticket em{font-style:normal;font-weight:600}.ticket.muted{background:#efeee8;color:#61665d}.muted b{color:inherit}
 
 #orders p{overflow-wrap:anywhere}
+
+#opsLink[hidden]{display:none}#opsLink{background:transparent;color:#174433;border:1px solid #bac6b9}

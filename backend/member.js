@@ -41,6 +41,7 @@ function renderProfile(profile){
   box.hidden=false;
 }
 function display(data){
+  el('#opsLink').hidden=!data.operator;
   renderProfile(data.member?.profile);
   showOrders(data.member);
   const {member,authenticated}=data;
@@ -187,6 +188,12 @@ async function showOrders(member){
       }
       const d=receipt.delivery;
       if(d)line('p',d.label+' · '+d.weight+' g · '+d.destination);
+      const events=receipt.events||[];
+      if(!receipt.refunded)line('p','模拟物流 · '+(events.at(-1)?.label||'待发货'));
+      if(events.length){
+        line('div',events[0].carrier+'（模拟） · '+events[0].tracking);
+        for(const e of events)line('p',new Date(e.at).toLocaleString('zh-CN')+' · '+e.label);
+      }
       const r=receipt.reward;
       if(r){
         line('p',r.level+' · '+r.rate/10+' 倍 · 获得 '+r.earned+' 分 · 使用 '+r.used+' 分抵扣 '+money(r.discount));

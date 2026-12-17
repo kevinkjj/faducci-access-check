@@ -1,3 +1,4 @@
+import {manage,operator} from './ops.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {account,applyPoints} from './rewards.mjs';
@@ -7,6 +8,12 @@ import {catalog,commerce} from './commerce.mjs';
 export async function shoppingCheck(db){
  const wx='qa-'+randomUUID(),other='qa-'+randomUUID();
  await db('INSERT INTO test_members(wx,number) VALUES($1,$1),($2,$2)',[wx,other]);
+ const ops=(data,status=200)=>manage(db,data,(actual,out)=>{assert.equal(actual,status);return out});
+ const identity={number:wx,shop:other};
+ assert.equal(operator(identity,identity,wx),true);
+ assert.equal(operator({...identity,shop:null},identity,wx),false);
+ assert.equal(operator({...identity,number:other},identity,wx),false);
+ assert.equal(operator(identity,identity,other),false);
  const source=await catalog();
  const test=structuredClone(source);
  const [first,second]=test.items[0].options;
@@ -42,6 +49,11 @@ export async function shoppingCheck(db){
  await call('addresses',{action:'delete',rev:'empty',id:aid},409,other);
  const newcomer={...shipping(single.rev),method:'standard',coupon:'welcome'};
  const intro=(await call('shipping',newcomer)).options[0];
+ const frozen=await call('prepare',{...newcomer,quote:intro});
+ await ops({action:'coupon',code:'welcome',enabled:false});
+ await call('mock-pay',{token:frozen.token,outcome:'success'},409);
+ await call('shipping',newcomer,409);
+ await ops({action:'coupon',code:'welcome',enabled:true});
  assert.equal(intro.total,2395);
  assert.equal(intro.reward.earned,14);
  for(const coupon of ['member','save','fake',['welcome','post']])await call('shipping',{...newcomer,coupon},409);
@@ -179,5 +191,17 @@ export async function shoppingCheck(db){
    assert.equal(applyPoints({subtotal:1000,fee:995},w,300),null);
  }
  assert.equal(account([{receipt:{subtotal:25000}}]).spend,0);
+ await ops({action:'note',number:wx,tag:'待跟进',note:'QA'});
+ const advance=(id,step,status)=>ops({action:'advance',id,step,carrier:'澳洲邮政',tracking:''},status);
+ await advance(firstOrder.id,1,409);
+ await advance(order.id,2,409);
+ await advance(order.id,1);
+ await advance(order.id,1,409);
+ for(let step=2;step<=4;step++)await advance(order.id,step);
+ const parcel=(await call('orders')).orders.find(o=>o.id===order.id).receipt.events;
+ assert.equal(parcel.length,4);
+ assert.equal(parcel[3].label,'已签收');
+ assert.match(parcel[0].tracking,/^SIM-/);
+ assert.equal((await call('orders',{},200,other)).orders.length,0);
  return [source.source,source.items.length,source.items.flatMap(p=>p.options).length,source.items.filter(p=>p.options.some(v=>v.ok)).length];
 }

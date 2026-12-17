@@ -1,19 +1,20 @@
 import {applyPoints} from './rewards.mjs';
 
 // Eligibility comes from this member's non-refunded receipts, never from browser state.
-const catalog=[
+export const catalog=[
  {code:'welcome',name:'新人券',value:'减 A$5',rule:'用券功能上线后首单满 A$15',min:1500},
  {code:'member',name:'会员专属券',value:'九折',rule:'银卡及以上 · 商品九折',min:0},
  {code:'save',name:'满减券',value:'减 A$10',rule:'商品满 A$60',min:6000},
  {code:'post',name:'免邮券',value:'免运费',rule:'澳洲或中国内地标准配送',min:0}
 ];
-export function coupons(orders,wallet){
+export function coupons(orders,wallet,paused=[]){
  const active=orders.filter(o=>o.receipt.campaign===1&&!o.receipt.refunded);
  return catalog.map(c=>{
   let reason='';
   if(active.some(o=>o.receipt.coupon?.code===c.code))reason='已使用';
   else if(c.code==='welcome'&&active.length)reason='已过首单';
   else if(c.code==='member'&&wallet.level.rate<12)reason='银卡解锁';
+  if(!reason&&paused.includes(c.code))reason='已暂停';
   return {...c,reason};
  });
 }
