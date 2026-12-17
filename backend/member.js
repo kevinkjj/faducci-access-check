@@ -1,0 +1,74 @@
+'use strict';
+const fragment=location.hash.slice(1);
+if(fragment||location.search)history.replaceState(null,'',location.pathname);
+const el=s=>document.querySelector(s);
+const wx=/MicroMessenger/i.test(navigator.userAgent);
+const remember='fd:auto';
+const pending='fd:pending';
+const message=text=>el('#message').textContent=text;
+const errors={invite:'绑定码无效或已过期，请检查后重新输入。',pending:'测试邀请尚未配置。',limit:'尝试次数较多，请稍后再试。',conflict:'账户已经绑定，不能重复绑定或覆盖。',db:'测试库尚未连接，请稍后再试。',session:'登录已过期，请重新登录。',state:'授权过期或窗口不匹配，请重新登录。',wechat:'微信验证未通过，请重新登录。'};
+async function api(path,payload={}){
+  const res=await fetch('/member/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const data=await res.json();
+  if(!res.ok)throw data;
+  return data;
+}
+function display(data){
+  const {member,authenticated}=data;
+  el('#actions').hidden=false;
+  el('#login').hidden=authenticated||!wx;
+  el('#register').hidden=!authenticated||!!member;
+  el('#logout').hidden=!authenticated;
+  el('form').hidden=!member||member.linked;
+  el('h1').textContent=member?'我的会员卡':'会员中心';
+  el('#number').textContent=member?member.number:authenticated?'微信身份已确认':'尚未登录';
+  message(member?(member.linked?'已绑定官网会员 · 测试环境':'微信会员已登录，可在下方绑定官网账户。'):
+    authenticated?'注册后，测试库将保存你的微信标识摘要、会员号及注册时间。再次进入可自动登录。':
+    wx?'登录后可注册或查看测试会员卡。在此设备再次进入时会自动登录，退出可关闭自动登录。':'请用手机微信打开本页，在微信中登录。');
+}
+async function login(){
+  message('正在连接微信…');
+  const {state,proof,url}=await api('start');
+  if(new URL(url).origin!=='https://open.weixin.qq.com')throw Error();
+  sessionStorage.setItem(pending,JSON.stringify({state,proof}));
+  location.replace(url);
+}
+async function action(fn){
+  for(const b of document.querySelectorAll('button'))b.disabled=true;
+  try{await fn()}catch(e){
+    if(el('#actions').hidden||e.error==='session')display({authenticated:false});
+    message(errors[e.error]||'暂时无法完成，请检查网络后重试。');
+  }finally{for(const b of document.querySelectorAll('button'))b.disabled=false}
+}
+el('#login').onclick=()=>action(login);
+el('#register').onclick=()=>action(async()=>display(await api('register')));
+el('#logout').onclick=()=>action(async()=>{
+  localStorage.removeItem(remember);
+  sessionStorage.removeItem(pending);
+  el('#code').value='';
+  display(await api('logout'));
+});
+el('form').onsubmit=e=>{
+  e.preventDefault();
+  const code=el('#code').value.trim();
+  el('#code').value='';
+  action(async()=>display(await api('bind',{code})));
+};
+action(async()=>{
+  if(fragment){
+    const params=new URLSearchParams(fragment);
+    const saved=JSON.parse(sessionStorage.getItem(pending)||'null');
+    sessionStorage.removeItem(pending);
+    if(!saved?.state||params.get('state')!==saved.state||!params.get('code'))throw {error:'state'};
+    const data=await api('exchange',{...saved,code:params.get('code')});
+    localStorage.setItem(remember,'yes');
+    display(data);
+    return;
+  }
+  try{display(await api('status'))}
+  catch(e){
+    if(e.error!=='session')throw e;
+    if(wx&&localStorage.getItem(remember)==='yes')return login();
+    display({authenticated:false});
+  }
+});

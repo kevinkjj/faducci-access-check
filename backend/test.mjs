@@ -1,3 +1,7 @@
+import {execFileSync} from 'node:child_process';
+if(process.env.RENDER==='true' || process.platform!=='win32'){
+  execFileSync('npm',['ci','--ignore-scripts','--no-audit','--no-fund'],{cwd:new URL('.',import.meta.url),stdio:'inherit'});
+}
 import {server} from './server.mjs';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';

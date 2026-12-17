@@ -5,7 +5,8 @@ import {pathToFileURL} from 'node:url';
 const origin = 'https://faducci-cn-preview.onrender.com';
 const appid = 'wx301627a96a7245c5';
 const random = () => randomBytes(24).toString('hex');
-export function server(secret, request = fetch, now = Date.now) {
+import {connect,members} from './member.mjs';
+export function server(secret, request = fetch, now = Date.now, member = members(null)) {
   const pending = new Map();
   let reset = 0, starts = 0, exchanges = 0;
   return createServer(async (req,res) => {
@@ -16,9 +17,12 @@ export function server(secret, request = fetch, now = Date.now) {
     };
     try {
       if (req.method === 'GET' && req.url === '/healthz') return send(200,{ok:true});
-      if (!['/start','/exchange'].includes(req.url)) return send(404,{error:'path'});
-      if (req.headers.origin !== origin) return send(403,{error:'origin'});
-      res.setHeader('Access-Control-Allow-Origin',origin);
+      const login=['/member/start','/member/exchange'].includes(req.url);
+      if (!login && req.url.startsWith('/member/')) return await member.handle(req,res,send);
+      const caller=login?'https://faducci-wx-openid.onrender.com':origin;
+      if (!login && !['/start','/exchange'].includes(req.url)) return send(404,{error:'path'});
+      if (req.headers.origin !== caller) return send(403,{error:'origin'});
+      res.setHeader('Access-Control-Allow-Origin',caller);
       res.setHeader('Access-Control-Allow-Headers','Content-Type');
       res.setHeader('Access-Control-Allow-Methods','POST');
       if (req.method === 'OPTIONS') return send(204);
@@ -33,16 +37,16 @@ export function server(secret, request = fetch, now = Date.now) {
       try { data = JSON.parse(body); } catch { return send(400,{error:'format'}); }
       if (now() >= reset) { starts = exchanges = 0; reset = now()+60000; }
       for (const [key,item] of pending) if (item.until <= now()) pending.delete(key);
-      if (req.url === '/start') {
+      if (req.url.endsWith('/start')) {
         if (++starts > 30) return send(429,{error:'limit'});
         const state = random(), proof = random();
-        pending.set(state,{proof,until:now()+300000});
-        const params = new URLSearchParams({appid,redirect_uri:origin+'/openid/',response_type:'code',scope:'snsapi_base',state});
+        pending.set(state,{proof,login,until:now()+300000});
+        const params = new URLSearchParams({appid,redirect_uri:origin+(login?'/member-return/':'/openid/'),response_type:'code',scope:'snsapi_base',state});
         return send(200,{state,proof,url:'https://open.weixin.qq.com/connect/oauth2/authorize?'+params+'#wechat_redirect'});
       }
       const {state,proof,code} = data ?? {};
       const session = pending.get(state);
-      if (!session || proof !== session.proof) return send(403,{error:'state'});
+      if (!session || login!==session.login || proof !== session.proof) return send(403,{error:'state'});
       pending.delete(state);
       if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{8,256}$/.test(code) || code === 'authdeny') return send(400,{error:'code'});
       if (++exchanges > 10) return send(429,{error:'limit'});
@@ -53,9 +57,10 @@ export function server(secret, request = fetch, now = Date.now) {
       if (!response.ok || result.errcode || typeof result.openid !== 'string' ||
           !/^[A-Za-z0-9_-]{16,128}$/.test(result.openid) || !result.access_token)
         return send(502,{error:'wechat',number:Number.isInteger(result.errcode)?result.errcode:null});
+      if(login)return await member.login(req,res,send,appid,result.openid);
       return send(200,{verified:true,masked:result.openid.slice(0,4)+'••••••'+result.openid.slice(-4)});
     } catch { if (!res.headersSent) send(502,{error:'network'}); }
   });
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href)
-  server(process.env.WECHAT_APP_SECRET?.trim()).listen(Number(process.env.PORT || 10000),'0.0.0.0');
+  server(process.env.WECHAT_APP_SECRET?.trim(),fetch,Date.now,members(await connect())).listen(Number(process.env.PORT || 10000),'0.0.0.0');

@@ -1,0 +1,93 @@
+import {createHash,randomBytes} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+const host='https://faducci-wx-openid.onrender.com';
+const digest=value=>createHash('sha256').update(value).digest('hex');
+const files=new Map(['index.html','member.js','member.css'].map(name=>[
+  name==='index.html'?'/member/':'/member/'+name,readFileSync(new URL(name,import.meta.url))
+]));
+export async function connect(){
+  const db=process.env.MEMBER_DATABASE_URL?.trim();
+  if (!db) return null;
+  try { if(new URL(db).hostname!=='dpg-dchn17qvcj2c73cj7hr0-a')return null; }catch{return null}
+  const {default:postgres}=await import('postgres');
+  const sql=postgres(db,{max:3,idle_timeout:15,connect_timeout:6,onnotice:()=>{}});
+  return (text,params=[])=>sql.unsafe(text,params);
+}
+export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now){
+  let initialized,cleanup=0;
+  async function ready(){
+    if(!db) return false;
+    initialized??=(async()=>{
+      await db('CREATE TABLE IF NOT EXISTS test_members (wx TEXT PRIMARY KEY, number TEXT UNIQUE NOT NULL, joined TIMESTAMPTZ DEFAULT now(), shop TEXT UNIQUE, used TEXT UNIQUE, linked TIMESTAMPTZ)');
+      await db('CREATE TABLE IF NOT EXISTS test_sessions (token TEXT PRIMARY KEY,wx TEXT NOT NULL, expires TIMESTAMPTZ NOT NULL)');
+    })().catch(e=>{initialized=null;throw e});
+    await initialized;
+    if(clock()>cleanup){await db('DELETE FROM test_sessions WHERE expires<=now()');cleanup=clock()+300000}
+    return true;
+  }
+  const cookie=(res,value,age)=>res.setHeader('Set-Cookie','__Host-fd='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age);
+  const token=req=>digest(req.headers.cookie?.match(/(?:^|; *)__Host-fd=([a-f0-9]{64})(?:;|$)/)?.[1]||'');
+  const info=async wx=>{
+    const [row]=await db('SELECT number,shop IS NOT NULL AS linked,joined FROM test_members WHERE wx=$1',[wx]);
+    return {authenticated:true,member:row||null};
+  };
+  const attempts=new Map();
+  return {
+    async login(req,res,send,appid,openid){
+      if(!await ready())return send(503,{error:'db'});
+      const wx=digest(appid+'|'+openid);
+      const value=randomBytes(32).toString('hex');
+      await db('DELETE FROM test_sessions WHERE token=$1',[token(req)]);
+      await db("INSERT INTO test_sessions VALUES ($1,$2,now()+interval '12 hours')",[digest(value),wx]);
+      cookie(res,value,43200);
+      return send(200,await info(wx));
+    },
+    async handle(req,res,send){
+      res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'");
+      res.setHeader('Referrer-Policy','no-referrer');
+      res.setHeader('Cache-Control','no-store');
+      res.setHeader('X-Content-Type-Options','nosniff');
+      if(req.method==='GET'&&req.url==='/member/ready'){
+        const ok=await ready();
+        return send(ok?200:503,{database:!!ok,invite:!!invitation&&Number(invitation.split('.')[2])>clock()});
+      }
+      const path=req.url.split('?')[0];
+      if(req.method==='GET'&&files.has(path)){
+        res.setHeader('Content-Type',(req.url.endsWith('.js')?'text/javascript':req.url.endsWith('.css')?'text/css':'text/html')+'; charset=utf-8');
+        return res.end(files.get(path));
+      }
+      if(req.method!=='POST'||req.headers.origin!==host||req.headers['content-type']!=='application/json')return send(403,{error:'origin'});
+      if(!await ready())return send(503,{error:'db'});
+      const sid=token(req);
+      if(req.url==='/member/logout'){
+        await db('DELETE FROM test_sessions WHERE token=$1',[sid]);cookie(res,'',0);
+        return send(200,{authenticated:false});
+      }
+      const [session]=await db('SELECT wx FROM test_sessions WHERE token=$1 AND expires>now()',[sid]);
+      if(!session)return send(401,{error:'session'});
+      const {wx}=session;
+      if(req.url==='/member/register'){
+        const number='FD-'+randomBytes(6).toString('hex').toUpperCase();
+        await db('INSERT INTO test_members (wx,number) VALUES ($1,$2) ON CONFLICT(wx) DO NOTHING',[wx,number]);
+      }else if(req.url==='/member/bind'){
+        for(const [key,item] of attempts)if(item.until<=clock())attempts.delete(key);
+        const item=attempts.get(wx)||{count:0,until:clock()+600000};
+        attempts.set(wx,item);
+        if(++item.count>5)return send(429,{error:'limit'});
+        let body='';
+        for await(const chunk of req){if(body.length+chunk.length>512)return send(400,{error:'invite'});body+=chunk}
+        let input;
+        try{input=JSON.parse(body)}catch{return send(400,{error:'invite'})}
+        const code=String(input?.code||'').replace(/[ -]/g,'').toUpperCase();
+        const [hash,shop,expires]=(invitation||'').split('.');
+        if(!hash)return send(503,{error:'pending'});
+        if(!/^[a-f0-9]{64}$/.test(shop)||!(Number(expires)>clock())||digest(code)!==hash)return send(400,{error:'invite'});
+        try{
+          const rows=await db('UPDATE test_members SET shop=$1,used=$2,linked=now() WHERE wx=$3 AND shop IS NULL RETURNING number',[shop,hash,wx]);
+          if(!rows.length)return send(409,{error:'conflict'});
+        }catch(e){if(e.code==='23505')return send(409,{error:'conflict'});throw e}
+      }else if(req.url!=='/member/status')return send(404,{error:'path'});
+      return send(200,await info(wx));
+    }
+  };
+}
