@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>CAFE FADUCCI · 访问测试</title>
+<style>
+body{margin:0;background:#f7f4ed;color:#233b30;font:17px/1.65 system-ui,sans-serif}main{max-width:570px;margin:auto;padding:6vh 6vw}header{display:flex;justify-content:space-between;align-items:center;letter-spacing:.075em}img{display:block;width:100%;aspect-ratio:2.6;object-fit:cover;margin:24px 0}h1{font-size:1.6rem}button{background:#224839;color:white;padding:14px 22px;font:inherit;border:none;border-radius:7px;cursor:pointer}a{color:inherit;text-underline-offset:4px}section,footer{border-top:1px solid #b7bdb3;margin-top:24px;padding-top:18px}footer{font-size:1rem}
+</style><main><header><b>CAFE FADUCCI</b><span>BOX HILL</span></header>
+<img src="coffee.webp" alt="Faducci 精品咖啡">
+<h1>官网访问测试</h1><p>看到这段文字，说明测试页可以打开。点下方按钮，检查当前网络能否加载官网图标。测试结果仅在本页显示。</p>
+<button id="test">测试官网连接</button><p id="result" role="status"></p>
+<section>也可以单独打开 <a href="https://faducci.com.au/" target="_blank" rel="noopener">官网首页</a> 和 <a href="https://faducci.com.au/MP_verify_EJN9eFsY5yTzMl54.txt" target="_blank" rel="noopener">微信验证文件</a>。验证文件正常时会显示一行字符。</section>
+<footer>25 Market Street, Box Hill, VIC 3128<br><a href="mailto:info@faducci.com.au">info@faducci.com.au</a></footer></main>
+<script>
+const btn=document.querySelector('#test'),result=document.querySelector('#result');
+btn.onclick=()=>{
+ btn.disabled=true;result.textContent='正在连接…';
+ const img=new Image();
+ function done(message){clearTimeout(t);img.onload=img.onerror=null;btn.disabled=false;result.textContent=message}
+ const t=setTimeout(()=>done('连接超时。请分别打开下方两个链接。'),10000);
+ img.onload=()=>done('官网图标加载成功。请再打开下方两个链接，确认页面内容。');
+ img.onerror=()=>done('官网图标未能加载。请分别打开下方两个链接查看提示。');
+ img.src='https://faducci.com.au/favicon-faducci.png?test='+Date.now()
+}
+</script></html>
