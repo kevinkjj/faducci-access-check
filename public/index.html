@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';connect-src 'none';form-action 'none';base-uri 'none'">
+<title>CAFE FADUCCI · 中文咖啡商城测试版</title>
+<link rel="stylesheet" href="style.css"><script defer src="data.js"></script><script defer src="shop.js"></script></head>
+<body>
+<header><a href="#" aria-label="Cafe Faducci 首页"><img src="images/logo.png" alt="Cafe Faducci"></a>
+<nav><a href="#beans">选购咖啡</a><a href="#visit">墨尔本门店</a></nav>
+<button id="bag" aria-label="购物袋"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7H20L21 22H3Z"/><path d="M8 10V6a4 4 0 018 0v4"/></svg><span>购物袋</span><b id="count">0</b></button></header>
+<main>
+<div class="hero"><div class="eyebrow">BOX HILL &nbsp; / &nbsp; MELBOURNE</div>
+<h1>从墨尔本，到你的杯中</h1>
+<p>探索 Faducci 自家烘焙与澳洲精品咖啡。</p>
+<a href="#beans">挑一款咖啡 <span>↓</span></a></div>
+<div class="notice">中文商城测试版 · 商品与库存为快照，结账仅供体验，不收费、不发货。</div>
+<section id="beans"><div class="line"><h2>精选咖啡</h2>
+<label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="q" aria-label="搜索咖啡" placeholder="搜索名称、产地或风味"></label></div>
+<div id="filters"></div><div class="line tools"><small id="total" aria-live="polite"></small><label><input type="checkbox" id="available"> 仅看有货</label><select id="sort" aria-label="排序"><option value="0">推荐顺序</option><option value="1">价格从低到高</option><option value="-1">价格从高到低</option></select></div>
+<div id="grid"></div></section></main>
+<footer id="visit"><h2>来 Box Hill 喝杯咖啡</h2><p>CAFE FADUCCI · 25 Market Street, Box Hill, VIC 3128</p><a href="mailto:info@faducci.com.au">info@faducci.com.au</a><p>商品快照 2026 年 12 月 17 日 · 所有价格均为澳元 AUD</p></footer>
+<dialog aria-labelledby="title"><div class="line top"><h2 id="title"></h2><button id="close" aria-label="关闭">×</button></div><div id="panel"></div></dialog>
+</body></html>
