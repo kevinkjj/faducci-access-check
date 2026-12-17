@@ -35,3 +35,4 @@ for(const secret of ['', 'dummy']){
    assert.equal(calls,2);
  }finally{app.close()}
 }
+import './snapshot-test.mjs';

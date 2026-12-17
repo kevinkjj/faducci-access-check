@@ -13,7 +13,29 @@ async function api(path,payload={}){
   if(!res.ok)throw data;
   return data;
 }
+function renderProfile(profile){
+  const box=el('#profile'),list=el('#profile dl');
+  box.hidden=true;
+  list.replaceChildren();
+  el('#date').textContent='';
+  if(!profile)return;
+  const labels={milk:'奶咖',filter:'手冲',black:'黑咖啡',drip:'挂耳',floral:'花香',fruit:'果香',chocolate:'巧克力',fermented:'发酵风味',
+    en:'英语','zh-Hans':'简体中文','zh-Hant':'繁體中文',ja:'日语',ko:'韩语'};
+  const tags=items=>items.map(key=>labels[key]).join('、')||'未填写';
+  el('#date').textContent='同步日期 '+profile.asOf;
+  for(const [key,value] of [
+    ['会员邮箱',profile.email],['官网注册日',profile.joined+' (UTC)'],
+    ['饮用偏好',tags(profile.drinks)],['风味偏好',tags(profile.flavours)],
+    ['首选语言',labels[profile.locale]],['称呼',profile.hasName?'已填写':'未填写'],
+    ['收货地址',profile.hasAddress?'已保存':'未填写'],['官网关联订单',profile.orders+' 笔']
+  ]){
+    const term=document.createElement('dt'),detail=document.createElement('dd');
+    term.textContent=key; detail.textContent=value; list.append(term,detail);
+  }
+  box.hidden=false;
+}
 function display(data){
+  renderProfile(data.member?.profile);
   const {member,authenticated}=data;
   el('#actions').hidden=false;
   el('#login').hidden=authenticated||!wx;
@@ -54,6 +76,8 @@ el('form').onsubmit=e=>{
   el('#code').value='';
   action(async()=>display(await api('bind',{code})));
 };
+window.addEventListener('pagehide',()=>renderProfile(null));
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 action(async()=>{
   if(fragment){
     const params=new URLSearchParams(fragment);

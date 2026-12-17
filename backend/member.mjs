@@ -13,13 +13,19 @@ export async function connect(){
   const sql=postgres(db,{max:3,idle_timeout:15,connect_timeout:6,onnotice:()=>{}});
   return (text,params=[])=>sql.unsafe(text,params);
 }
-export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now){
+import {loadSnapshot,viewMember} from './snapshot.mjs';
+export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now,raw=process.env.MEMBER_READONLY_SNAPSHOT){
+  const snapshot=loadSnapshot(raw);
   let initialized,cleanup=0;
   async function ready(){
     if(!db) return false;
     initialized??=(async()=>{
       await db('CREATE TABLE IF NOT EXISTS test_members (wx TEXT PRIMARY KEY, number TEXT UNIQUE NOT NULL, joined TIMESTAMPTZ DEFAULT now(), shop TEXT UNIQUE, used TEXT UNIQUE, linked TIMESTAMPTZ)');
       await db('CREATE TABLE IF NOT EXISTS test_sessions (token TEXT PRIMARY KEY,wx TEXT NOT NULL, expires TIMESTAMPTZ NOT NULL)');
+      if(snapshot){
+        const [row]=await db('SELECT number,shop,joined FROM test_members WHERE shop=$1 AND number=$2',[snapshot.shop,snapshot.number]);
+        console.info(viewMember(row,snapshot)?.profile?'member_snapshot_match':'member_snapshot_unmatched');
+      }
     })().catch(e=>{initialized=null;throw e});
     await initialized;
     if(clock()>cleanup){await db('DELETE FROM test_sessions WHERE expires<=now()');cleanup=clock()+300000}
@@ -28,8 +34,8 @@ export function members(db, invitation=process.env.MEMBER_INVITE,clock=Date.now)
   const cookie=(res,value,age)=>res.setHeader('Set-Cookie','__Host-fd='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age);
   const token=req=>digest(req.headers.cookie?.match(/(?:^|; *)__Host-fd=([a-f0-9]{64})(?:;|$)/)?.[1]||'');
   const info=async wx=>{
-    const [row]=await db('SELECT number,shop IS NOT NULL AS linked,joined FROM test_members WHERE wx=$1',[wx]);
-    return {authenticated:true,member:row||null};
+    const [row]=await db('SELECT number,shop,joined FROM test_members WHERE wx=$1',[wx]);
+    return {authenticated:true,member:viewMember(row,snapshot)};
   };
   const attempts=new Map();
   return {
