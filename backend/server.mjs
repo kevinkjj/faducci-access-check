@@ -64,9 +64,5 @@ export function server(secret, request = fetch, now = Date.now, member = members
     } catch { if (!res.headersSent) send(502,{error:'network'}); }
   });
 }
-import {proof} from './owner-proof.mjs';
-if (import.meta.url === pathToFileURL(process.argv[1]).href){
-  const db=await connect();
-  proof(db,appid,process.env).then(s=>console.info('welcome_only_1218',s),()=>console.info('welcome_only_1218 unavailable'));
-  server(process.env.WECHAT_APP_SECRET?.trim(),fetch,Date.now,members(db)).listen(Number(process.env.PORT || 10000),'0.0.0.0');
-}
+if (import.meta.url === pathToFileURL(process.argv[1]).href)
+  server(process.env.WECHAT_APP_SECRET?.trim(),fetch,Date.now,members(await connect())).listen(Number(process.env.PORT || 10000),'0.0.0.0');
