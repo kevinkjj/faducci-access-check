@@ -5,7 +5,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 const host='https://faducci-wx-openid.onrender.com';
 const digest=value=>createHash('sha256').update(value).digest('hex');
-const files=new Map(['index.html','member.js','member.css','shop.html','shop.js','store.css','ops.html','ops.css','ops.js','marketing.html','marketing.js','marketing.css'].map(name=>[
+const files=new Map(['index.html','member.js','member.css','shop.html','shop.js','store.css','ops.html','ops.css','ops.js','marketing.html','marketing.js','marketing.css','menu.html','menu.js','menu.css','story.html','visit.html','contact.html'].map(name=>[
   name==='index.html'?'/member/':'/member/'+name,readFileSync(new URL(name,import.meta.url))
 ]));
 export async function connect(){

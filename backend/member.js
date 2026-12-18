@@ -2,6 +2,11 @@
 let orderView=0;
 const validSku=v=>typeof v==='string'&&/^[a-f0-9]{24}$/.test(v)
 let returnSku=new URLSearchParams(location.search).get('sku')
+const destinations=new Map([['shop','shop.html'],['bag','shop.html#bag'],['addresses','shop.html#addresses'],['alerts','marketing.html']]);
+const panels=new Map([['orders','#myOrders'],['wallet','#wallet'],['vouchers','#vouchers']]);
+const allowed=v=>destinations.has(v)||panels.has(v)||v==='card';
+let go=new URLSearchParams(location.search).get('go');
+if(!allowed(go))go=null;
 const followCheck=location.search==='?follow';
 const fragment=location.hash.slice(1);
 if(fragment||location.search)history.replaceState(null,'',location.pathname);
@@ -45,6 +50,7 @@ function renderProfile(profile){
 }
 function display(data){
   if(data.member&&validSku(returnSku))return location.replace('/member/shop.html?sku='+returnSku+'#returned');
+  if(data.member&&destinations.has(go))return location.replace('/member/'+destinations.get(go));
   el('#opsLink').hidden=!data.operator;
   renderProfile(data.member?.profile);
   showOrders(data.member);
@@ -64,7 +70,7 @@ async function login(follow=false){
   message('正在连接微信…');
   const {state,proof,url}=await api('start',{follow});
   if(new URL(url).origin!=='https://open.weixin.qq.com')throw Error();
-  sessionStorage.setItem(pending,JSON.stringify({state,proof,follow,returnSku}));
+  sessionStorage.setItem(pending,JSON.stringify({state,proof,follow,returnSku,go}));
   location.replace(url);
 }
 async function action(fn){
@@ -97,6 +103,7 @@ action(async()=>{
     sessionStorage.removeItem(pending);
     if(!saved?.state||params.get('state')!==saved.state||!params.get('code'))throw {error:'state'};
     returnSku=saved.returnSku;
+    go=allowed(saved.go)?saved.go:null;
     const data=await api('exchange',{state:saved.state,proof:saved.proof,code:params.get('code')});
     localStorage.setItem(remember,'yes');
     if(saved.follow&&data.member)return location.replace('marketing.html');
@@ -107,7 +114,7 @@ action(async()=>{
   try{display(await api('status'))}
   catch(e){
     if(e.error!=='session')throw e;
-    if(wx&&(localStorage.getItem(remember)==='yes'||(validSku(returnSku)&&localStorage.getItem(remember)!=='no')))return login();
+    if(wx&&(localStorage.getItem(remember)==='yes'||((go||validSku(returnSku))&&localStorage.getItem(remember)!=='no')))return login();
     display({authenticated:false});
   }
 });
@@ -209,5 +216,6 @@ async function showOrders(member){
       }else line('p','历史模拟订单，不参与积分。');
       target.append(box);
     }
+    if(panels.has(go)){el(panels.get(go)).scrollIntoView();go=null}
   }catch{if(version===orderView)target.textContent='读取失败，请刷新重试。'}
 }

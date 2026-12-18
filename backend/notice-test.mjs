@@ -14,8 +14,9 @@ async function load(file,href,authenticated){
  const elements={},location=new URL(href,sample.link);
  let target;
  location.replace=dest=>target=dest;
- const get=k=>elements[k]??={value:'',replaceChildren(){},querySelectorAll:()=>[],showModal(){this.open=true}};
+ const get=k=>elements[k]??={value:'',scrollIntoView(){this.scrolled=true},replaceChildren(){},querySelectorAll:()=>[],showModal(){this.open=true}};
  const fetch=async path=>{
+  if(path==='/member/orders')return Response.json({orders:[],coupons:[],wallet:{level:{name:'mock',rate:10},balance:0,spend:0,history:[]}});
   if(path==='/member/start')return Response.json({state:'s',proof:'p',url:'https://open.weixin.qq.com/mock'});
   if(path==='/member/exchange'||authenticated)return Response.json({member:{},items,bag:{},number:'test'});
   return Response.json({error:'session'},{status:401});
@@ -41,4 +42,17 @@ for(const href of [sample.link,back.target]){
 }
 assert.equal((await load('shop.js',back.target,false)).target,undefined);
 assert.equal((await load('member.js','/member/?sku=https://example.org',true)).target,undefined);
-console.log('notice and return checks passed');
+for(const [go,dest] of Object.entries({card:'#number',orders:'#myOrders',wallet:'#wallet',vouchers:'#vouchers',shop:'shop.html',addresses:'shop.html#addresses',bag:'shop.html#bag',alerts:'marketing.html'})){
+ const href='/member/?go='+go;
+ cache.clear();
+ assert.equal((await load('member.js',href,false)).target,'https://open.weixin.qq.com/mock');
+ for(const result of [await load('member.js','/member/#state=s&code=mock',false),await load('member.js',href,true)]){
+  if(go==='card')assert.equal(result.get('h1').textContent,'我的会员卡');
+  else if(dest.startsWith('#'))assert.ok(result.get(dest).scrolled,go);
+  else assert.equal(result.target,'/member/'+dest);
+ }
+ cache.set('fd:auto','no');
+ assert.equal((await load('member.js',href,false)).target,undefined);
+}
+assert.equal((await load('member.js','/member/?go=https://example.org',true)).target,undefined);
+console.log('notice and menu return checks passed');
