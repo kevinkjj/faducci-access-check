@@ -1,5 +1,7 @@
 'use strict';
 let orderView=0;
+const validSku=v=>typeof v==='string'&&/^[a-f0-9]{24}$/.test(v)
+let returnSku=new URLSearchParams(location.search).get('sku')
 const followCheck=location.search==='?follow';
 const fragment=location.hash.slice(1);
 if(fragment||location.search)history.replaceState(null,'',location.pathname);
@@ -42,6 +44,7 @@ function renderProfile(profile){
   box.hidden=false;
 }
 function display(data){
+  if(data.member&&validSku(returnSku))return location.replace('/member/shop.html?sku='+returnSku+'#returned');
   el('#opsLink').hidden=!data.operator;
   renderProfile(data.member?.profile);
   showOrders(data.member);
@@ -61,7 +64,7 @@ async function login(follow=false){
   message('正在连接微信…');
   const {state,proof,url}=await api('start',{follow});
   if(new URL(url).origin!=='https://open.weixin.qq.com')throw Error();
-  sessionStorage.setItem(pending,JSON.stringify({state,proof,follow}));
+  sessionStorage.setItem(pending,JSON.stringify({state,proof,follow,returnSku}));
   location.replace(url);
 }
 async function action(fn){
@@ -74,7 +77,7 @@ async function action(fn){
 el('#login').onclick=()=>action(login);
 el('#register').onclick=()=>action(async()=>display(await api('register')));
 el('#logout').onclick=()=>action(async()=>{
-  localStorage.removeItem(remember);
+  localStorage.setItem(remember,'no');
   sessionStorage.removeItem(pending);
   el('#code').value='';
   display(await api('logout'));
@@ -93,7 +96,8 @@ action(async()=>{
     const saved=JSON.parse(sessionStorage.getItem(pending)||'null');
     sessionStorage.removeItem(pending);
     if(!saved?.state||params.get('state')!==saved.state||!params.get('code'))throw {error:'state'};
-    const data=await api('exchange',{...saved,code:params.get('code')});
+    returnSku=saved.returnSku;
+    const data=await api('exchange',{state:saved.state,proof:saved.proof,code:params.get('code')});
     localStorage.setItem(remember,'yes');
     if(saved.follow&&data.member)return location.replace('marketing.html');
     display(data);
@@ -103,7 +107,7 @@ action(async()=>{
   try{display(await api('status'))}
   catch(e){
     if(e.error!=='session')throw e;
-    if(wx&&localStorage.getItem(remember)==='yes')return login();
+    if(wx&&(localStorage.getItem(remember)==='yes'||(validSku(returnSku)&&localStorage.getItem(remember)!=='no')))return login();
     display({authenticated:false});
   }
 });

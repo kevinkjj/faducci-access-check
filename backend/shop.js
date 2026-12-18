@@ -1,3 +1,5 @@
+const targetSku=new URLSearchParams(location.search).get('sku')
+const hasTarget=/^[a-f0-9]{24}$/.test(targetSku||'')
 const $=s=>document.querySelector(s), dlg=$('dialog'),panel=$('#panel')
 const money=n=>'A$'+(n/100).toFixed(2)
 const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -26,8 +28,8 @@ function show(title,body){
  dlg.scrollTop=0
 }
 $('#close').onclick=()=>dlg.close()
-function detail(p){
- let j=Math.max(0,p.options.findIndex(v=>v.ok))
+function detail(p,sku){
+ let j=sku?p.options.findIndex(v=>v.key===sku):Math.max(0,p.options.findIndex(v=>v.ok))
  show(p.name,picture(p,'detail')+brand(p)+`<p class="notes">${p.notes}</p><div>${p.options.map((v,k)=>`<button class="option" aria-pressed="${j===k}" ${v.ok?'':'disabled'}>${v.size} · ${money(v.price)}${v.ok?'':' 售罄'}</button>`).join('')}</div><button class="primary" id="add"></button><details><summary>咖啡介绍</summary>${escapeText(p.desc)}</details>`)
  function sync(){
    const v=p.options[j],full=(basket[v.key]||0)>=v.stock
@@ -50,6 +52,7 @@ function update(out){
 }
 function failure(e){
  if(e.error==='session'||e.error==='register'){
+   if(hasTarget&&location.hash!=='#returned')return location.replace('/member/?sku='+targetSku)
    $('#grid').replaceChildren();$('#bag').disabled=true
    $('#status').textContent='请先在微信中登录测试会员'
    show('会员商城','<div class="empty">请先登录并注册测试会员，再从会员中心进入商城。<a href="/member/">前往会员中心 →</a></div>')
@@ -279,6 +282,12 @@ run(async()=>{
  let ref
  try{ref=localStorage.getItem(pendingKey())}catch{}
  if(ref&&/^WX-SIM-[A-F0-9-]{23}$/.test(ref))return lookupPayment(ref)
+ if(hasTarget){
+  const p=items.find(p=>p.options.some(v=>v.key===targetSku))
+  history.replaceState(null,'',location.pathname+location.search)
+  if(!p)return show('商品已下架','<p>请关闭此窗口查看其他咖啡。</p>')
+  return detail(p,targetSku)
+ }
  if(location.hash==='#bag')cart()
  if(location.hash==='#addresses')await loadBook(false)
 })

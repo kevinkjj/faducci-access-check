@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {card} from './notice.mjs';
 import {catalog} from './commerce.mjs';
 import {viewMember} from './snapshot.mjs';
 import {operator} from './ops.mjs';
@@ -44,7 +45,7 @@ function product(p){
  const tags=({'奶咖豆':['milk'],'手冲豆':['filter','black'],'全能烘焙':['milk','filter','black'],'挂耳咖啡':['drip']})[p.type]||[];
  for(const [key,re] of Object.entries({fruit:/果香|水果|浆果|莓|桃|梨|葡萄|柠檬|樱桃|覆盆子|苹果|菠萝/,floral:/花香|茉莉|木槿/,chocolate:/巧克力|可可/,fermented:/酒|发酵/,nut:/榛子|坚果/}))
   if(re.test(p.notes))tags.push(key);
- return {id:p.options[0].key,name:p.name+' · '+p.type,notes:p.notes,tags,stock:p.options.some(v=>v.ok&&v.stock>0)};
+ return {card:card(p),id:p.options[0].key,name:p.name+' · '+p.type,notes:p.notes,tags,stock:p.options.some(v=>v.ok&&v.stock>0)};
 }
 export function audience(rows,p,kind,now=Date.now()){
  const counts={total:rows.length,off:0,unverified:0,mismatch:0,eligible:0};
@@ -85,7 +86,7 @@ export async function marketing(db,wx,snapshot,input,send,source=catalog,allowed
  if(!p||!['new','restock'].includes(kind)||!['preview','simulate'].includes(action))return bad();
  const rows=await db('SELECT m.wx,t.prefs,t.following,t.checked FROM test_members m LEFT JOIN test_marketing t USING(wx) ORDER BY m.wx');
  const counts=audience(rows,p,kind);
- const summary={kind,name:p.name,counts,copy:(kind==='new'?'新品上架':'补货到店')+'｜'+p.name+' · '+p.notes,delivered:0};
+ const summary={card:p.card,kind,name:p.name,counts,copy:(kind==='new'?'新品上架':'补货到店')+'｜'+p.name+' · '+p.notes,delivered:0};
  const rev=createHash('sha256').update(JSON.stringify([summary,id,rows,p.stock])).digest('hex');
  if(action==='preview')return send(200,{summary,rev});
  if(input.rev!==rev)return send(409,{error:'changed'});

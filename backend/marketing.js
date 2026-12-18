@@ -52,8 +52,8 @@ async function dashboard(){
   $('#tags').textContent=(p.stock?'有货':'暂无库存')+' · '+(values().kind==='new'?p.tags.map(t=>d.labels[t]).join(' / '):'仅匹配订阅该款的会员');
  };app.onchange();
  $('#preview').onclick=run(async()=>{
-  const input=values(),{summary,rev}=await api('preview',input),c=summary.counts;
-  $('#result').innerHTML=`<div class="card"><h2>消息预览</h2><blockquote>${esc(summary.copy)}</blockquote>
+  const input=values(),{summary,rev}=await api('preview',input),c=summary.counts,product=summary.card;
+  $('#result').innerHTML=`<div class="card"><h2>消息预览</h2>${product?`<blockquote><img width="114" src="${esc(product.image)}" alt="${esc(product.name)}"><h2>${esc(product.name)}</h2>${esc(product.notes)}<p>${esc(product.price)} ${product.available?"":"已售罄"}</p><a href="${esc(product.link)}">查看商品详情 →</a></blockquote>`:esc(summary.copy)}
   ${[['全部测试会员',c.total],['未订阅此项',c.off],['未关注、未核实或已过期',c.unverified],['口味不符',c.mismatch],['可模拟推送',c.eligible]].map(([k,v])=>'<div class="line">'+k+'<b>'+v+' 人</b></div>').join('')}
   <button id="simulate" class="primary">确认模拟 · 实发 0 条</button><small>仅保存汇总。相同受众和内容不会重复记录。</small></div>`;
   $('#simulate').onclick=run(async()=>{
