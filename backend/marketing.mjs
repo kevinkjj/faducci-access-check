@@ -40,7 +40,7 @@ export async function recordFollow(db,wx,status){
  ON CONFLICT(wx) DO UPDATE SET following=excluded.following,checked=excluded.checked`,[wx,status]);
 }
 const labels={milk:'奶咖',filter:'手冲',black:'黑咖啡',drip:'挂耳',floral:'花香',fruit:'果香',chocolate:'巧克力',fermented:'发酵酒香',nut:'坚果'};
-export function product(p){
+function product(p){
  const tags=({'奶咖豆':['milk'],'手冲豆':['filter','black'],'全能烘焙':['milk','filter','black'],'挂耳咖啡':['drip']})[p.type]||[];
  for(const [key,re] of Object.entries({fruit:/果香|水果|浆果|莓|桃|梨|葡萄|柠檬|樱桃|覆盆子|苹果|菠萝/,floral:/花香|茉莉|木槿/,chocolate:/巧克力|可可/,fermented:/酒|发酵/,nut:/榛子|坚果/}))
   if(re.test(p.notes))tags.push(key);
