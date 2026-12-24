@@ -131,6 +131,60 @@ test("only the currently approved photo is served", async () => {
   assert.equal(await source.media(a), null);
   assert.equal((await source.media(b)).type, "image/webp");
 });
+test("early cards cannot expose old prices, enable checkout or supply a quote", async (t) => {
+  const urls = [];
+  const source = catalogue({
+    env: {},
+    request: async (url) => {
+      urls.push(url);
+      const rows = url.endsWith("&snapshot=1") ? products : [{
+        ...products[0],
+        variants: [{ id: "pack", priceCents: 3500, stock: 0 }],
+      }];
+      return Response.json({ products: rows, mode: "live", checkoutEnabled: true });
+    },
+  });
+  const server = app({ source });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const read = async (path) => (await fetch(origin + path)).json();
+  const early = await read("/api/browse");
+  assert.deepEqual(early, {
+    cards: [{ name: "Bean", image: null, category: "", omni: false }],
+  });
+  assert.deepEqual(await read("/api/browse"), early);
+  assert.equal(urls.length, 1);
+  assert.match(urls[0], /locale=zh-Hans&snapshot=1$/);
+  const live = await read("/api/products?locale=zh-Hans");
+  assert.equal(live.products[0].variants[0].stock, 0);
+  const r = await fetch(origin + "/api/checkout/preview", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(cart()),
+  });
+  assert.equal(r.status, 409);
+  assert.equal(urls.length, 3);
+  assert.ok(urls.slice(1).every((url) => !url.includes("snapshot")));
+});
+test("a missing early view does not block live inventory", async (t) => {
+  const server = app({
+    source: catalogue({
+      env: {},
+      request: async (url) => url.endsWith("&snapshot=1")
+        ? new Response("", { status: 404 })
+        : Response.json({ products, mode: "live" }),
+    }),
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const read = async (path) => (await fetch(origin + path)).json();
+  assert.deepEqual(await read("/api/browse"), { cards: [] });
+  assert.equal((await read("/api/products")).products.length, 1);
+});
 test("repeat reads coalesce, fresh quote requires current inventory", async () => {
   let calls = 0;
   const source = catalogue({

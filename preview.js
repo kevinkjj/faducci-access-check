@@ -97,7 +97,7 @@ function change(name, v, delta) {
   if (!cart.size) by("bag").close();
   sync();
 }
-function card(product) {
+function heading(product) {
   const e = tag("article", "");
   if (product.image) {
     const img = tag("img", "");
@@ -110,6 +110,18 @@ function card(product) {
     tag("small", product.omni ? "OMNI" : product.category.toUpperCase()),
     tag("h2", product.name),
   );
+  return e;
+}
+async function showNames(signal) {
+  const res = await fetch("/api/browse", { cache: "no-store", signal });
+  if (!res.ok) return;
+  const { cards } = await res.json();
+  if (signal.aborted || !cards?.length || by("shelf").childElementCount) return;
+  by("shelf").replaceChildren(...cards.map(heading));
+  by("info").textContent = "豆单预览 · 正在更新价格和库存，更新后可加购。";
+}
+function card(product) {
+  const e = heading(product);
   const select = tag("select", "");
   select.setAttribute("aria-label", product.name + " 规格");
   for (const v of product.variants) {
@@ -150,6 +162,10 @@ async function refresh() {
   sync();
   const start = performance.now();
   by("info").textContent = "正在读取豆单，首次打开可能需要约一分钟…";
+  const early = new AbortController();
+  if (!by("shelf").childElementCount) {
+    showNames(early.signal).catch(() => {});
+  }
   try {
     const res = await getShelf();
     if (!res.ok) throw Error();
@@ -191,8 +207,9 @@ async function refresh() {
     invalidateCheck();
     ready = true;
   } catch {
-    by("info").textContent = "豆单未更新，请刷新后再试。";
+    by("info").textContent = "暂时无法确认价格和库存，请刷新后再试。";
   } finally {
+    early.abort();
     busy = false;
     sync();
   }

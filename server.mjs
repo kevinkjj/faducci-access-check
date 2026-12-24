@@ -128,6 +128,7 @@ export function app({ source = catalogue(), clock = Date.now } = {}) {
           service: "faducci-mobile",
           preview: true,
           returnCheck: true,
+          browse: true,
         });
       if (get && path === "/")
         return send(200, html, "text/html; charset=utf-8");
@@ -143,6 +144,11 @@ export function app({ source = catalogue(), clock = Date.now } = {}) {
           Buffer.from("User-agent: *\nDisallow: /\n"),
           "text/plain",
         );
+      if (get && path === "/api/browse") {
+        // An optional early view. The live request always runs independently.
+        const cards = await source.browse().catch(() => []);
+        return send(200, { cards });
+      }
       if (get && path === "/api/products") {
         const lang = params.get("locale") || "en";
         if (!locales.includes(lang)) fail(400, "locale");

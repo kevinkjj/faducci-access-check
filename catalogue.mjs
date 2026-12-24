@@ -118,6 +118,21 @@ export function catalogue({
       throw Error("No products");
     return data.products;
   }
+  // A snapshot may be outdated. Expose display fields only and keep it
+  // separate from both the live shelf and the quote inventory.
+  async function browse() {
+    const rows = await cached("browse:zh-Hans", 30000, () =>
+      publicData("zh-Hans", true),
+    );
+    const products = cleanProducts(rows, images);
+    while (images.size > 1200) images.delete(images.keys().next().value);
+    return products.map(({ name, image, category, omni }) => ({
+      name,
+      image,
+      category,
+      omni,
+    }));
+  }
   async function list(lang, force = false) {
     if (!locales.includes(lang)) throw Error("Unsupported locale");
     const products = await cached("store:" + lang, 30000, () => publicData(lang, false), force);
@@ -174,6 +189,6 @@ export function catalogue({
     }
     return { type, bytes: Buffer.concat(chunks) };
   }
-  return { list, media, hero };
+  return { list, media, hero, browse };
 }
 
