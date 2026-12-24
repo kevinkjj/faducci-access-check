@@ -127,6 +127,7 @@ export function app({ source = catalogue(), clock = Date.now } = {}) {
           ok: true,
           service: "faducci-mobile",
           preview: true,
+          returnCheck: true,
         });
       if (get && path === "/")
         return send(200, html, "text/html; charset=utf-8");
@@ -265,6 +266,11 @@ if (import.meta.main) {
   server.listen(
     Number(process.env.PORT || 10000),
     process.env.PREVIEW_LOCAL === "1" ? "127.0.0.1" : "0.0.0.0",
+    () =>
+      console.log(
+        "Catalogue and return check listening on",
+        server.address().port,
+      ),
   );
   process.once("SIGTERM", () => server.close());
 }

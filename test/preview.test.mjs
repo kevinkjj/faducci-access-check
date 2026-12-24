@@ -14,6 +14,24 @@ const products = [
     variants: [{ id: "pack", priceCents: 3000, stock: 3 }],
   },
 ];
+test("the deployed entry point serves the return page and recheck script", async (t) => {
+  const server = app({ source: {} });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const get = async (path) => {
+    const r = await fetch(origin + path);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    return r.text();
+  };
+  assert.equal(JSON.parse(await get("/healthz")).returnCheck, true);
+  assert.match(await get("/"), /id="check-return"/);
+  assert.match(await get("/preview.js"), /checkout\/complete/);
+  assert.match(await get("/checkout/complete?status=paid"), /返回与查单测试/);
+  assert.match(await get("/return.js"), /checkout\/preview\/verify/);
+});
 const cart = (quantity = 1) => ({
   requestId: randomUUID(),
   items: [{ variantId: "pack", quantity, priceCents: 3000 }],
