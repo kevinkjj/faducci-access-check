@@ -8,6 +8,16 @@ const say=(title,message,ok=false)=>{
   el("status").className=ok?"ok":"";
 };
 let card,checkout,locked=false;
+window.addEventListener("securitypolicyviolation",event=>{
+  if(!["frame-src","form-action"].includes(event.effectiveDirective))return;
+  let host="local";
+  try{host=new URL(event.blockedURI).hostname;}catch{}
+  if(location.hostname==="localhost")console.warn("Card policy",event.effectiveDirective,host);
+  const blocked=el("blocked");
+  blocked.hidden=false;
+  blocked.textContent="验证窗口加载受限，请关闭此页，返回购物车查询付款状态。";
+  if(location.hostname==="localhost")blocked.textContent+=" "+event.effectiveDirective+" "+host;
+});
 async function send(action,extra={}) {
   const r=await fetch("/api/card/"+action,{
     method:"POST",headers:{"Content-Type":"application/json"},redirect:"error",
@@ -109,13 +119,21 @@ async function status(){
   finally {locked=false;el("again").disabled=false;}
 }
 el("again").onclick=status;
+async function tokenize(options) {
+  let timer;
+  try {
+    return await Promise.race([card.tokenize(options),new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error("timeout")),240000);
+    })]);
+  } finally {clearTimeout(timer);}
+}
 el("pay").onclick=async()=>{
   if(locked || !card || checkout?.status!=="ready" || el("pay").disabled)return;
   locked=true;
   el("pay").disabled=true;
   say("验证测试卡","请保持本页打开…");
   try {
-    const result=await card.tokenize({amount:(checkout.total/100).toFixed(2),currencyCode:"AUD",intent:"CHARGE",
+    const result=await tokenize({amount:(checkout.total/100).toFixed(2),currencyCode:"AUD",intent:"CHARGE",
       customerInitiated:true,sellerKeyedIn:false,
       billingContact:{givenName:"Sandbox",familyName:"Buyer",countryCode:"AU",postalCode:"3128",city:"Box Hill",state:"VIC"}});
     if(result.status!=="OK" || !result.token?.startsWith("cnon:")){

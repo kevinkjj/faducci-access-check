@@ -35,7 +35,11 @@ test("card form uses sandbox only and ignores undeclared inputs", async t=>{
   const origin="http://127.0.0.1:"+s.address().port;
   const page=await fetch(origin+"/pay");
   assert.equal(page.headers.get("cache-control"),"no-store");
-  assert.match(page.headers.get("content-security-policy"),/frame-src https:\/\/sandbox\.web\.squarecdn\.com/);
+  assert.match(page.headers.get("content-security-policy"),/frame-src 'self' https:\/\/sandbox\.web\.squarecdn\.com/);
+  const csp=page.headers.get("content-security-policy").split("; ");
+  assert.ok(csp.includes("form-action https://api.squareupsandbox.com"));
+  assert.ok(csp.includes("frame-src 'self' https://sandbox.web.squarecdn.com https://api.squareupsandbox.com"));
+  assert.ok(csp.includes("frame-ancestors 'none'"));
   assert.match(await page.text(),/请勿输入真实卡号/);
   const script=await (await fetch(origin+"/pay.js")).text();
   assert.match(script,/card\.tokenize/);

@@ -27,10 +27,11 @@ export function gateway(env=process.env,request=fetch) {
   };
 }
 export const cardPolicy=[
-  "default-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'",
+  "form-action https://api.squareupsandbox.com",
   "script-src 'self' https://sandbox.web.squarecdn.com",
   "connect-src 'self' https://sandbox.web.squarecdn.com https://pci-connect.squareupsandbox.com https://o160250.ingest.sentry.io",
-  "frame-src https://sandbox.web.squarecdn.com",
+  "frame-src 'self' https://sandbox.web.squarecdn.com https://api.squareupsandbox.com",
   "style-src 'self' 'unsafe-inline' https://sandbox.web.squarecdn.com",
   "img-src 'self' data: https://*.squarecdn.com",
   "font-src https://square-fonts-production-f.squarecdn.com https://d1g145x70srn7h.cloudfront.net"
