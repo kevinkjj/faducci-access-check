@@ -55,6 +55,7 @@ function sync() {
   by("fee").textContent = money(fee);
   by("total").textContent = money(subtotal + fee);
   by("verify").disabled = busy || !count || !ready;
+  by("test-pay").disabled = busy || !count || !ready;
   by("method").disabled = busy;
   by("close").disabled = busy;
   by("refresh").disabled = busy;
@@ -258,6 +259,32 @@ by("verify").onclick = async () => {
     busy = false;
     sync();
   }
+};
+fetch("/healthz", {cache:"no-store"}).then(r=>r.json()).then(h=>{
+  if (h.preview===true && h.sandboxCard===true) by("test-pay").hidden=false;
+}).catch(()=>{});
+by("test-pay").onclick = async () => {
+  if (busy || !ready || !cart.size) return;
+  invalidateCheck();
+  busy=true;
+  sync();
+  by("result").textContent="正在准备 Square 沙盒，请勿输入真实卡号…";
+  const ticket=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+  try {
+    const res=await fetch("/api/card/start",{
+      method:"POST",cache:"no-store",redirect:"error",credentials:"omit",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ticket,environment:"sandbox",items:items(),fulfillment:by("method").value})
+    });
+    if (!res.ok) throw Error(String(res.status));
+    const row=await res.json();
+    if (row.ticket!==ticket || row.environment!=="sandbox" || row.status!=="ready" ||
+        row.currency!=="AUD" || row.fulfillment!==by("method").value ||
+        money(row.total)!==by("total").textContent) throw Error("409");
+    location.assign("/pay#sandbox="+ticket);
+  } catch(e) {
+    by("result").textContent=e.message==="409"?"商品已变动，请刷新后再试。":"暂时无法开始测试，请稍后重试。";
+  } finally {busy=false;sync();}
 };
 by("refresh").onclick = refresh;
 by("check-return").onclick = () => {

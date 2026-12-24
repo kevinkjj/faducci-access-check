@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { catalogue, locales, heroPath } from "./catalogue.mjs";
+import { gateway, actions, cardPolicy } from "./card-gateway.mjs";
 
 function fail(status, code) {
   throw Object.assign(Error(code), { status, code });
@@ -84,7 +85,7 @@ async function body(req) {
 }
 
 // All sessions and estimates are temporary, unrelated to the shop's real accounts.
-export function app({ source = catalogue(), clock = Date.now } = {}) {
+export function app({ source = catalogue(), clock = Date.now, cardAction = gateway() } = {}) {
   const sessions = new Map(),
     estimates = new Map(),
     limits = new Map();
@@ -92,6 +93,8 @@ export function app({ source = catalogue(), clock = Date.now } = {}) {
   const js = readFileSync(new URL("./preview.js", import.meta.url));
   const returnPage = readFileSync(new URL("./return.html", import.meta.url));
   const returnScript = readFileSync(new URL("./return.js", import.meta.url));
+  const payPage = readFileSync(new URL("./pay.html", import.meta.url));
+  const payScript = readFileSync(new URL("./pay.js", import.meta.url));
   function remember(map, key, value, max = 1000) {
     if (map.size >= max) map.delete(map.keys().next().value);
     map.set(key, value);
@@ -129,11 +132,19 @@ export function app({ source = catalogue(), clock = Date.now } = {}) {
           preview: true,
           returnCheck: true,
           browse: true,
+          sandboxCard: !!cardAction,
         });
       if (get && path === "/")
         return send(200, html, "text/html; charset=utf-8");
       if (get && path === "/preview.js")
         return send(200, js, "text/javascript; charset=utf-8");
+      if (get && path === "/pay") {
+        res.setHeader("Content-Security-Policy", cardPolicy);
+        res.setHeader("Permissions-Policy", "camera=(),microphone=(),geolocation=()");
+        return send(200, payPage, "text/html; charset=utf-8");
+      }
+      if (get && path === "/pay.js")
+        return send(200, payScript, "text/javascript; charset=utf-8");
       if (get && path === "/checkout/complete")
         return send(200, returnPage, "text/html; charset=utf-8");
       if (get && path === "/return.js")
@@ -189,6 +200,23 @@ export function app({ source = catalogue(), clock = Date.now } = {}) {
       const count = (limits.get(ip) || 0) + 1;
       remember(limits, ip, count, 2048);
       if (count > 30) fail(429, "rate");
+      if (path.startsWith("/api/card/")) {
+        const action = path.slice("/api/card/".length);
+        if (!actions.includes(action)) fail(404,"route");
+        if (!cardAction) return send(503,{error:"offline"});
+        if (params.size || req.headers.authorization ||
+            (action==="pay" && !req.headers.origin)) fail(403,"origin");
+        const input = await body(req);
+        const keysAllowed = ["environment","ticket",
+          ...(action==="start"?["items","fulfillment"]:action==="pay"?["source"]:[])];
+        if (!keys(input,keysAllowed) || input.environment!=="sandbox" ||
+          !/^[0-9a-f]{64}$/.test(input.ticket) || typeof input.ticket!=="string") fail(400,"input");
+        if (action==="start") validate({requestId:randomUUID(),items:input.items,fulfillment:input.fulfillment});
+        if (action==="pay" && (typeof input.source!=="string" ||
+          !/^cnon:[A-Za-z0-9_.:-]{5,180}$/.test(input.source))) fail(400,"input");
+        const result=await cardAction(action,input);
+        return send(result.status,result.data);
+      }
       if (
         ![
           "/api/trial/start",
