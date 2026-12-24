@@ -68,6 +68,27 @@ export function quote(cart, products) {
   };
 }
 
+// Check public prices only. Never relay a preview credential, customer
+// identifier, browser cookie or request ID to the merchant service.
+export async function shopQuote(cart, request=fetch) {
+  validate(cart);
+  const {fulfillment,items}=cart;
+  const response=await request("https://faducci.com.au/api/app-checkout/quote",{
+    redirect:"error",signal:AbortSignal.timeout(22000),method:"POST",
+    headers:{Origin:"https://faducci.com.au","Content-Type":"application/json"},
+    body:JSON.stringify({locale:"zh-Hans",fulfillment,items:items.map(({variantId,quantity,priceCents})=>({variantId,quantity,priceCents}))}),
+  });
+  if(response.status===409)fail(409,"changed");
+  if(!response.ok)throw Error("Price check unavailable");
+  const r=await response.json();
+  const preview=quote(cart,[{variants:items.map(v=>({id:v.variantId,priceCents:v.priceCents,stock:null}))}]);
+  if(r.member!==false || r.savedAddress!==false || !Array.isArray(r.items)|| r.items.length!==items.length ||
+      items.some((e,i)=>Object.keys(e).some(k=>e[k]!==r.items[i]?.[k])) ||
+      ["fulfillment","currency","total","subtotal","shipping"].some(k=>r[k]!==preview[k]))
+    throw Error("Unexpected price check");
+  return {...preview,source:"store",priceCheck:"origin"};
+}
+
 async function body(req) {
   if (req.headers["content-type"]?.split(";")[0] !== "application/json")
     fail(415, "json");
@@ -85,7 +106,7 @@ async function body(req) {
 }
 
 // All sessions and estimates are temporary, unrelated to the shop's real accounts.
-export function app({ source = catalogue(), clock = Date.now, cardAction = gateway() } = {}) {
+export function app({ source = catalogue(), clock = Date.now, cardAction = gateway(), priceCheck = null } = {}) {
   const sessions = new Map(),
     estimates = new Map(),
     limits = new Map();
@@ -133,6 +154,7 @@ export function app({ source = catalogue(), clock = Date.now, cardAction = gatew
           returnCheck: true,
           browse: true,
           sandboxCard: !!cardAction,
+          shopQuotes: !!priceCheck,
         });
       if (get && path === "/")
         return send(200, html, "text/html; charset=utf-8");
@@ -269,13 +291,12 @@ export function app({ source = catalogue(), clock = Date.now, cardAction = gatew
         return send(200, entry.result);
       }
       if (stored) return replay(stored);
-      // Always fetch a fresh shelf and keep production checkout inaccessible.
-      const current = await source.list("en", true);
+      const current = priceCheck ? await priceCheck(data) : await source.list("en", true);
       if (member && recent(sessions, token) !== member) fail(401, "expired");
       const other = recent(estimates, key);
       if (other) return replay(other);
       const result = {
-        ...quote(data, current.products),
+        ...(priceCheck ? current : quote(data, current.products)),
         reference: randomUUID(),
         source: current.source,
       };
@@ -296,7 +317,7 @@ export function app({ source = catalogue(), clock = Date.now, cardAction = gatew
 }
 
 if (import.meta.main) {
-  const server = app();
+  const server = app({priceCheck:shopQuote});
   server.listen(
     Number(process.env.PORT || 10000),
     process.env.PREVIEW_LOCAL === "1" ? "127.0.0.1" : "0.0.0.0",
