@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>选豆测试 · Cafe Faducci</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #241e1d;
+        background: #f9f8f4;
+        font:
+          15px/1.55 system-ui,
+          "PingFang SC",
+          sans-serif;
+      }
+      header,
+      main,
+      .inside {
+        width: min(1060px, 92%);
+        margin: auto;
+      }
+      header,
+      .inside,
+      .title,
+      .line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      header {
+        padding: 20px 0;
+        border-bottom: 1px solid #cac4ba;
+      }
+      header strong {
+        font: 600 23px Georgia;
+        letter-spacing: -1px;
+      }
+      header span {
+        color: #7d3040;
+        font-size: 13px;
+      }
+      .title {
+        margin: 26px 0 16px;
+      }
+      .title h1 {
+        margin: 0;
+        font-size: 28px;
+        letter-spacing: -0.8px;
+      }
+      p {
+        margin: 6px 0;
+      }
+      small,
+      #info {
+        color: #645c55;
+      }
+      main {
+        padding-bottom: 140px;
+      }
+      button,
+      select {
+        background: none;
+        font: inherit;
+        color: inherit;
+        border: 1px solid #cec5bc;
+        border-radius: 7px;
+        cursor: pointer;
+        min-height: 42px;
+        padding: 8px 14px;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.55;
+      }
+      .accent {
+        background: #732839;
+        color: white;
+        border-color: #732839;
+        font-weight: 600;
+      }
+      #shelf {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 214px), 1fr));
+        gap: 18px 14px;
+      }
+      article {
+        display: flex;
+        flex-direction: column;
+        background: white;
+        border: 1px solid #e9e5de;
+        border-radius: 10px;
+        padding: 14px;
+      }
+      article img {
+        width: 100%;
+        height: 190px;
+        object-fit: contain;
+        margin: 4px 0 12px;
+      }
+      article h2 {
+        margin: 0 0 12px;
+        font-size: 17px;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+      }
+      article select {
+        margin-top: auto;
+        width: 100%;
+        padding: 6px;
+        font-size: 14px;
+      }
+      article button {
+        margin-top: 10px;
+      }
+      article small {
+        color: #7b3947;
+        letter-spacing: 0.6px;
+        margin-bottom: 6px;
+      }
+      footer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: #fff;
+        border-top: 1px solid #ddd7d0;
+        padding: 14px 0 max(14px, env(safe-area-inset-bottom));
+      }
+      .inside button {
+        min-width: 132px;
+      }
+      .inside strong {
+        font-size: 18px;
+      }
+      dialog {
+        color: inherit;
+        background: #fffefc;
+        border: 0;
+        padding: 22px;
+        width: min(94%, 490px);
+        border-radius: 14px;
+      }
+      dialog::backdrop {
+        background: #1c151580;
+      }
+      dialog h2 {
+        margin: 0;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .row button {
+        min-width: 38px;
+        padding: 6px;
+      }
+      .line {
+        padding: 13px 0;
+        border-bottom: 1px solid #eee8df;
+      }
+      .line div {
+        overflow-wrap: anywhere;
+      }
+      #result {
+        margin: 14px 0;
+        color: #732839;
+        font-weight: 600;
+      }
+      #verify {
+        width: 100%;
+      }
+      #method {
+        font-size: 14px;
+      }
+      #info {
+        font-size: 13px;
+      }
+      @media (max-width: 540px) {
+        #shelf {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px 8px;
+        }
+        article {
+          padding: 9px;
+        }
+        article img {
+          height: 130px;
+        }
+        article h2 {
+          font-size: 15px;
+        }
+        article select,
+        article button {
+          font-size: 13px;
+          padding: 6px 4px;
+        }
+        header strong {
+          font-size: 20px;
+        }
+        .title h1 {
+          font-size: 23px;
+        }
+        .title button {
+          padding: 6px 10px;
+        }
+        .line {
+          font-size: 14px;
+        }
+        .inside {
+          gap: 6px;
+        }
+        .inside small {
+          font-size: 11px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header><strong>CAFE FADUCCI</strong><span>购豆测试 · 不收款</span></header>
+    <main>
+      <div class="title">
+        <div>
+          <h1>咖啡豆</h1>
+          <p id="info" role="status">正在读取豆单，首次打开可能需要约一分钟…</p>
+        </div>
+        <button id="refresh">刷新</button>
+      </div>
+      <section id="shelf" aria-label="咖啡豆列表"></section>
+    </main>
+    <footer>
+      <div class="inside">
+        <div>
+          <strong id="amount">A$0.00</strong><br /><small
+            >仅测试澳洲配送和门店自取</small
+          >
+        </div>
+        <button class="accent" id="open" disabled>购物车 (0)</button>
+      </div>
+    </footer>
+    <dialog id="bag" aria-labelledby="heading">
+      <div class="line">
+        <h2 id="heading">购物车</h2>
+        <button id="close">关闭</button>
+      </div>
+      <div id="lines"></div>
+      <div class="line">
+        <label for="method">取货方式</label
+        ><select id="method">
+          <option value="shipping">澳洲配送</option>
+          <option value="pickup">Box Hill 自取</option>
+        </select>
+      </div>
+      <div class="line"><span>运费</span><span id="fee"></span></div>
+      <div class="line"><b>预计合计</b><b id="total"></b></div>
+      <p id="result" role="status"></p>
+      <button id="verify" class="accent">核对价格和库存</button>
+      <p><small>测试不会创建真实订单、扣款或发货。</small></p>
+    </dialog>
+    <script src="/preview.js"></script>
+  </body>
+</html>
