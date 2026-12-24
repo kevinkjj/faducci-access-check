@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
+import { runInNewContext } from "node:vm";
+import { readFileSync } from "node:fs";
 import { app, quote } from "../server.mjs";
 import { catalogue, cleanProducts, imageSource } from "../catalogue.mjs";
 
@@ -16,6 +18,48 @@ const cart = (quantity = 1) => ({
   requestId: randomUUID(),
   items: [{ variantId: "pack", quantity, priceCents: 3000 }],
   fulfillment: "shipping",
+});
+test("the return page only accepts a server-verified test quote", async () => {
+  const script = readFileSync(new URL("../return.js", import.meta.url), "utf8");
+  const ticket = randomUUID();
+  async function render(hash, reply) {
+    const dom = {},
+      calls = [];
+    await runInNewContext(script, {
+      URLSearchParams,
+      AbortSignal,
+      location: { hash, search: "?status=paid&total=1" },
+      document: {
+        getElementById(id) {
+          return (dom[id] ??= {});
+        },
+      },
+      fetch: async (path, opt) => {
+        calls.push([path, JSON.parse(opt.body)]);
+        return reply;
+      },
+    });
+    return { dom, calls };
+  }
+  const missing = await render("#status=paid");
+  assert.deepEqual(missing.calls, []);
+  assert.equal(missing.dom.summary.hidden, true);
+  const hash = "#quote=" + ticket;
+  const q = quote(cart(), products);
+  const ok = await render(hash, Response.json(q));
+  assert.deepEqual(ok.calls, [
+    ["/api/checkout/preview/verify", { requestId: ticket }],
+  ]);
+  assert.equal(ok.dom.total.textContent, "A$39.95");
+  assert.equal(ok.dom.summary.hidden, false);
+  for (const r of [
+    new Response("", { status: 404 }),
+    Response.json({ ...q, total: 5 }),
+    Response.json({ ...q, status: "paid" }),
+    Response.json({ ...q, shipping: 10, total: 3010 }),
+  ]) {
+    assert.equal((await render(hash, r)).dom.summary.hidden, true);
+  }
 });
 test("validates stock, price, shipping boundary and pickup", () => {
   assert.equal(quote(cart(), products).total, 3995);

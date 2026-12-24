@@ -7,6 +7,32 @@ const tag = (t, text) => {
 };
 const cart = new Map(),
   buttons = [];
+let returnId;
+function invalidateCheck() {
+  returnId = null;
+  by("check-return").hidden = true;
+  by("result").textContent = "";
+}
+async function getShelf() {
+  const delays = [0, 1500, 4000, 8000];
+  for (const ms of delays) {
+    if (ms) {
+      by("info").textContent = "测试服务正在启动，正在重新连接…";
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    }
+    try {
+      const res = await fetch("/api/products?locale=zh-Hans", {
+        cache: "no-store",
+        signal: AbortSignal.timeout?.(22000),
+      });
+      if ([502, 503, 504].includes(res.status)) continue;
+      return res;
+    } catch (err) {
+      if (ms === 8000) throw err;
+    }
+  }
+  throw Error("unavailable");
+}
 let busy = false,
   ready = false;
 const available = (v) => Math.min(20, v.stock ?? 20);
@@ -67,7 +93,7 @@ function change(name, v, delta) {
   if (n > available(v)) return;
   if (n <= 0) cart.delete(v.id);
   else cart.set(v.id, { name, v, n });
-  by("result").textContent = "";
+  invalidateCheck();
   if (!cart.size) by("bag").close();
   sync();
 }
@@ -125,9 +151,7 @@ async function refresh() {
   const start = performance.now();
   by("info").textContent = "正在读取豆单，首次打开可能需要约一分钟…";
   try {
-    const res = await fetch("/api/products?locale=zh-Hans", {
-      cache: "no-store",
-    });
+    const res = await getShelf();
     if (!res.ok) throw Error();
     const data = await res.json();
     if (!data.previewEnabled || data.checkoutEnabled !== false) throw Error();
@@ -164,7 +188,7 @@ async function refresh() {
       ((performance.now() - start) / 1000).toFixed(1) +
       " 秒" +
       (changed ? " · 变价或缺货的商品已移出，请重新选择。" : "");
-    by("result").textContent = "";
+    invalidateCheck();
     ready = true;
   } catch {
     by("info").textContent = "豆单未更新，请刷新后再试。";
@@ -184,6 +208,7 @@ async function post(path, data) {
 }
 by("verify").onclick = async () => {
   if (busy || !ready) return;
+  invalidateCheck();
   const requestId = crypto.randomUUID();
   busy = true;
   sync();
@@ -197,12 +222,16 @@ by("verify").onclick = async () => {
     const check = await post("/verify", { requestId });
     if (
       check.status !== "preview" ||
+      check.currency !== "AUD" ||
+      check.fulfillment !== by("method").value ||
       check.reference !== result.reference ||
       money(check.total) !== by("total").textContent
     )
       throw Error("409");
     by("result").textContent =
       "核对通过 · " + money(check.total) + "。未下单，未扣款。";
+    returnId = requestId;
+    by("check-return").hidden = false;
   } catch (e) {
     by("result").textContent =
       e.message === "409"
@@ -214,8 +243,12 @@ by("verify").onclick = async () => {
   }
 };
 by("refresh").onclick = refresh;
+by("check-return").onclick = () => {
+  if (!returnId || !ready || busy) return;
+  location.assign("/checkout/complete#quote=" + returnId);
+};
 by("method").onchange = () => {
-  by("result").textContent = "";
+  invalidateCheck();
   sync();
 };
 by("open").onclick = () => by("bag").showModal();

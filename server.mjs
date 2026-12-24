@@ -90,6 +90,8 @@ export function app({ source = catalogue(), clock = Date.now } = {}) {
     limits = new Map();
   const html = readFileSync(new URL("./preview.html", import.meta.url));
   const js = readFileSync(new URL("./preview.js", import.meta.url));
+  const returnPage = readFileSync(new URL("./return.html", import.meta.url));
+  const returnScript = readFileSync(new URL("./return.js", import.meta.url));
   function remember(map, key, value, max = 1000) {
     if (map.size >= max) map.delete(map.keys().next().value);
     map.set(key, value);
@@ -130,6 +132,10 @@ export function app({ source = catalogue(), clock = Date.now } = {}) {
         return send(200, html, "text/html; charset=utf-8");
       if (get && path === "/preview.js")
         return send(200, js, "text/javascript; charset=utf-8");
+      if (get && path === "/checkout/complete")
+        return send(200, returnPage, "text/html; charset=utf-8");
+      if (get && path === "/return.js")
+        return send(200, returnScript, "text/javascript; charset=utf-8");
       if (get && path === "/robots.txt")
         return send(
           200,
