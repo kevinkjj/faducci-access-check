@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {once} from "node:events";
-import {randomBytes} from "node:crypto";
+import {createHash,randomBytes} from "node:crypto";
 import {gateway} from "../card-gateway.mjs";
 import {app} from "../server.mjs";
 
@@ -40,7 +40,13 @@ test("card form uses sandbox only and ignores undeclared inputs", async t=>{
   assert.ok(csp.includes("form-action https://api.squareupsandbox.com"));
   assert.ok(csp.includes("frame-src 'self' https://sandbox.web.squarecdn.com https://api.squareupsandbox.com"));
   assert.ok(csp.includes("frame-ancestors 'none'"));
-  assert.match(await page.text(),/请勿输入真实卡号/);
+  const html=await page.text();
+  assert.match(html,/请勿输入真实卡号/);
+  assert.ok(!html.includes('src="/pay.js"'));
+  const inline=html.match(/<script>([\s\S]+)<\/script>/)[1];
+  const allowed=createHash("sha256").update(inline).digest("base64");
+  assert.ok(csp.includes("script-src 'sha256-"+allowed+"' https://sandbox.web.squarecdn.com"));
+  assert.match(inline,/card\.tokenize/);
   const script=await (await fetch(origin+"/pay.js")).text();
   assert.match(script,/card\.tokenize/);
   assert.ok(!script.includes("https://web.squarecdn.com"));

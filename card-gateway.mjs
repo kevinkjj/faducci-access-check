@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 // The gateway only contacts its own preconfigured private test backend.
 // No request can change that destination, supply headers or select production.
 export const actions=["start","status","pay","cancel"];
@@ -26,13 +27,22 @@ export function gateway(env=process.env,request=fetch) {
     return {status:200,data};
   };
 }
-export const cardPolicy=[
+export function paymentPage(template,script) {
+  // Both inputs are deployment assets. No cart, identity or URL is inserted.
+  const js=script.toString("utf8").replace(/\r\n?/g,"\n");
+  const marker='<script src="/pay.js"></script>';
+  if(/<\/script/i.test(js)||!template.includes(marker))throw Error("Invalid payment asset");
+  const hash=createHash("sha256").update(js).digest("base64");
+  const page=Buffer.from(template.toString("utf8").replace(marker,()=>"<script>"+js+"</script>"));
+  const policy=[
   "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'",
   "form-action https://api.squareupsandbox.com",
-  "script-src 'self' https://sandbox.web.squarecdn.com",
+  "script-src 'sha256-"+hash+"' https://sandbox.web.squarecdn.com",
   "connect-src 'self' https://sandbox.web.squarecdn.com https://pci-connect.squareupsandbox.com https://o160250.ingest.sentry.io",
   "frame-src 'self' https://sandbox.web.squarecdn.com https://api.squareupsandbox.com",
   "style-src 'self' 'unsafe-inline' https://sandbox.web.squarecdn.com",
   "img-src 'self' data: https://*.squarecdn.com",
   "font-src https://square-fonts-production-f.squarecdn.com https://d1g145x70srn7h.cloudfront.net"
 ].join("; ");
+  return {page,policy};
+}

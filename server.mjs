@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { catalogue, locales, heroPath } from "./catalogue.mjs";
-import { gateway, actions, cardPolicy } from "./card-gateway.mjs";
+import { gateway, actions, paymentPage } from "./card-gateway.mjs";
 
 function fail(status, code) {
   throw Object.assign(Error(code), { status, code });
@@ -93,8 +93,8 @@ export function app({ source = catalogue(), clock = Date.now, cardAction = gatew
   const js = readFileSync(new URL("./preview.js", import.meta.url));
   const returnPage = readFileSync(new URL("./return.html", import.meta.url));
   const returnScript = readFileSync(new URL("./return.js", import.meta.url));
-  const payPage = readFileSync(new URL("./pay.html", import.meta.url));
   const payScript = readFileSync(new URL("./pay.js", import.meta.url));
+  const payPage = paymentPage(readFileSync(new URL("./pay.html", import.meta.url)),payScript);
   function remember(map, key, value, max = 1000) {
     if (map.size >= max) map.delete(map.keys().next().value);
     map.set(key, value);
@@ -139,9 +139,9 @@ export function app({ source = catalogue(), clock = Date.now, cardAction = gatew
       if (get && path === "/preview.js")
         return send(200, js, "text/javascript; charset=utf-8");
       if (get && path === "/pay") {
-        res.setHeader("Content-Security-Policy", cardPolicy);
+        res.setHeader("Content-Security-Policy", payPage.policy);
         res.setHeader("Permissions-Policy", "camera=(),microphone=(),geolocation=()");
-        return send(200, payPage, "text/html; charset=utf-8");
+        return send(200, payPage.page, "text/html; charset=utf-8");
       }
       if (get && path === "/pay.js")
         return send(200, payScript, "text/javascript; charset=utf-8");
